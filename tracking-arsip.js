@@ -60,7 +60,8 @@ function makeTree(parts){
 }
 function canEdit(doc){
  const p=A.profile;
- return p?.aktif===true&&p.peran==='super_admin'&&!!p.office_id&&p.office_id===doc.officeId;
+ if(p?.aktif!==true||doc.statusTerakhir!=='Selesai')return false;
+ return p.peran==='administrator'||(p.peran==='super_admin'&&!!p.office_id&&p.office_id===doc.officeId);
 }
 const account=()=>{const p=A.profile;return p?.aktif?[p.id,p.peran,p.office_id,p.akses_portal].join('|'):'';};
 let context=null;
