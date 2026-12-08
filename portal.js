@@ -12,6 +12,7 @@
     printer: '<path d="M6 9V3h12v6M6 17H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M6 14h12v7H6zM18 12h.01"/>',
     download: '<path d="M12 3v12M7 10l5 5 5-5M4 16v5h16v-5"/>',
     building: '<path d="M3 21V7l9-4 9 4v14M9 21v-7h6v7M8 9h1M15 9h1M2 21h20"/>',
+    calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M9 15l2 2 4-4"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     alert: '<path d="m12 3 10 18H2zM12 9v5M12 17h.01"/>',
     'check-circle': '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
@@ -96,7 +97,7 @@
   window.Akses.ready.then(()=>{syncAgendaLabel();route();});
   document.addEventListener('akses:berubah',route);
   function route() {
-    const pages = { tracking: ['tracking-page', 'Tracking Dokumen'], 'link-kerja': ['links-page', 'Link Kerja'], karyawan: ['employees-page', 'Data Karyawan'], 'ht-hp': ['devices-page', 'Data Perangkat'], mess: ['mess-admin-page','Update Data Mess'], profil: ['profile-page', 'Profil & Pengaturan'], agenda: ['agenda-page','Tamu & Catatan'], cuti: ['cuti-page','Tahunan & Extra'] };
+    const pages = { tracking: ['tracking-page', 'Tracking Dokumen'], 'link-kerja': ['links-page', 'Link Kerja'], karyawan: ['employees-page', 'Data Karyawan'], 'ht-hp': ['devices-page', 'Data Perangkat'], mess: ['mess-admin-page','Update Data Mess'], profil: ['profile-page', 'Profil & Pengaturan'], agenda: ['agenda-page','Tamu & Catatan'], absensi: ['absensi-page','Absensi'] };
     pages.stok = ['stok-page', 'Stok Barang & Opname'];
     pages.agenda[1]=window.Akses.canWrite()?'Tamu & Catatan':'Data Tamu';
     const requested = window.location.hash.slice(1);
@@ -278,6 +279,7 @@
     $('detail-fields').innerHTML = fields.map(([name, value]) => `<dl class="detail-field"><dt>${e(name)}</dt><dd>${e(value)}</dd></dl>`).join('');
     $('detail-note').textContent = doc.noteDokumen || 'Tidak ada catatan.'; $('detail-note').classList.toggle('no-note', !doc.noteDokumen);
     renderHistory();
+    window.TrackingArsip?.show(doc);
     $('new-movement').hidden = D.isFinal(doc.statusTerakhir); $('completed-message').hidden = !D.isFinal(doc.statusTerakhir);
   }
   function renderHistory() {
