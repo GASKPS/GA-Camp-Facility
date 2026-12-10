@@ -47,6 +47,7 @@
       const fields=$('employee-detail-content').querySelector('.employee-profile-fields');fields.insertAdjacentHTML('beforeend',`<dt>Tanggal Efektif Kerja</dt><dd>${person.tanggalEfektifKerja?e(window.PortalUI.dateText(person.tanggalEfektifKerja)):'Belum diisi'}</dd>`);
       $('employee-detail-edit').hidden = !window.Akses.superAdmin() || !person.aktif;
       window.DataAdmin?.employeeButton(person);
+      window.AbsensiUI?.mountHistory($('employee-detail-content'),person);
     } catch (error) {
       if (request !== detailRequest || !$('employee-detail-dialog').open) return;
       $('employee-detail-content').innerHTML = `<p class="form-error" role="alert">${e(error.message)}</p><button class="button button-secondary" type="button" data-employee-action="retry-detail">Coba lagi</button>`;
