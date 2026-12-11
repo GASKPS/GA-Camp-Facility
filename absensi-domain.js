@@ -2,7 +2,8 @@
 (function(g){
 'use strict';
 const maxCells=50000, maxRows=1048576, maxBytes=40*1024*1024, maxExpanded=360*1024*1024;
-const cfg=Object.freeze({day:7*3600+60,night:13*3600,breakStart:13*3600,breakEnd:13*3600+30*60});
+const cfg=Object.freeze({day:7*3600+60,night:13*3600,breakStart:13*3600,breakEnd:13*3600+30*60,breakLast:17*3600});
+const isBreakScan=t=>t!=null&&t>=cfg.breakStart&&t<=cfg.breakLast;
 const monthNames=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
 const normalize=s=>String(s??'').trim().toLowerCase().replace(/[^a-z0-9]/g,'');
 const pad=n=>String(n).padStart(2,'0');
@@ -99,7 +100,7 @@ function flags(row,batasD=cfg.day,batasN=cfg.night){
  if(row.masuk==null)n|=2;else if(row.masuk>limit)n|=1;
  if(row.pulang==null)n|=4;
  if(type==='D'){
-  if(row.finger==null||row.finger<cfg.breakStart)n|=16;
+  if(!isBreakScan(row.finger))n|=16;
   else if(row.finger>cfg.breakEnd)n|=8;
  }
  return n;
@@ -115,7 +116,7 @@ function notes(r){
  else if(f&2)out.push('Live Attendance masuk kosong.');
  else if(f&4)out.push('Live Attendance pulang kosong.');
  if(f&8)out.push('Terlambat kembali istirahat '+duration(r.finger-cfg.breakEnd)+'.');
- if(f&16)out.push('Tidak ada finger istirahat yang dihitung. Scan sebelum 13.00 diabaikan.');
+ if(f&16)out.push('Tidak ada finger istirahat yang dihitung dalam rentang 13.00 sampai 17.00 WIT.');
  return out.length?out:['Tidak ada temuan pada data yang diperiksa.'];
 }
 function validateSettings(s){
@@ -128,7 +129,8 @@ const alias={
  nik:['nik','employeeno','employeenumber','employeeid','idkaryawan','nomorkaryawan','nopegawai','nip','nikkaryawan','noinduk','pin','pinid'],
  liveId:['idliveattendance','idliveattendanceopsional','liveattendanceid','idattendance'],
  fingerId:['idfinger','idfingeropsional','nomorfinger','idmesin','employeenomesin','pin','pinid'],
- scanId:['employeeno','employeenumber','employeeid','idliveattendance','idfinger','idmesin','pin','pinid','nik','nikkaryawan','idkaryawan','nomorkaryawan','nopegawai','nip'],
+ scanNik:['nik','nikkaryawan'],
+ scanId:['employeeno','employeenumber','employeeid','idliveattendance','idfinger','idmesin','pin','pinid','idkaryawan','nomorkaryawan','nopegawai','nip'],
  nama:['nama','namakaryawan','employeename','fullname','name','namalengkap'],
  tanggal:['tanggal kerja','workdate','attendancedate','tanggal','date','tgl','tanggalabsensi','tanggalfinger','scandate','tanggalscan'],
  kode:['koderoster','roster','shift','kode','jadwalkerja','jadwal','shiftcode'],
@@ -157,10 +159,11 @@ function value(c){
  if(c?.t==='e')throw new Error('Sel Excel berisi error.');
  return c?.v??null;
 }
+const idText=c=>String(typeof c?.v==='number'&&/^\d+$/.test(c.w||'')?c.w:c?.v??'').trim().toUpperCase();
 function nikValue(c){
  const val=value(c);if(val===null||String(val).trim()==='')return '';
  if(typeof val==='number'&&(!Number.isSafeInteger(val)||val<0||val>=1e15))throw new Error('NIK angka terlalu panjang/tidak utuh. Simpan kolom NIK sebagai teks.');
- const raw=typeof val==='number'&&/^\d+$/.test(c?.w||'')?c.w:String(val),n=raw.trim().toUpperCase();
+ const n=idText(c);
  if(!/^[A-Z0-9][A-Z0-9._/-]{0,63}$/.test(n))throw new Error('Format NIK tidak valid. Simpan NIK sebagai teks.');
  return n;
 }
@@ -213,8 +216,8 @@ function headers(book,XLSX,type,month){
   let map=null;
   for(let r=range.s.r;r<=Math.min(range.e.r,range.s.r+79);r++){
    const raw=Array.from({length:range.e.c+1},(_,c)=>cell(ws,r,c)?.v);
-   const h=raw.map(normalize),nik=find(h,type==='Roster'?'nik':'scanId');
-   if(nik<0)continue;
+   const h=raw.map(normalize),nik=find(h,type==='Roster'?'nik':'scanId'),scanNik=type==='Roster'?-1:find(h,'scanNik');
+   if(nik<0&&scanNik<0)continue;
    if(type==='Roster'){
     const nama=find(h,'nama'),date=find(h,'tanggal'),kode=find(h,'kode'),liveId=find(h,'liveId'),fingerId=find(h,'fingerId');
     if(date>=0&&kode>=0){map={r,nik,nama,date,kode,liveId,fingerId};break;}
@@ -228,12 +231,12 @@ function headers(book,XLSX,type,month){
     const date=find(h,'tanggal'),dt=find(h,'dt'),time=find(h,'time'),arah=find(h,'arah'),masuk=find(h,'masuk'),pulang=find(h,'pulang');
     if(date<0&&dt<0)continue;
     if(type==='Live Attendance'){
-     if(date>=0&&masuk>=0&&pulang>=0&&masuk!==pulang){map={r,nik,date,masuk,pulang};break;}
-     if(arah>=0&&(time>=0||dt>=0)){map={r,nik,date,dt,time,arah};break;}
-    }else if(time>=0||dt>=0||masuk>=0){map={r,nik,date,dt,time:time>=0?time:masuk};break;}
+     if(date>=0&&masuk>=0&&pulang>=0&&masuk!==pulang){map={r,nik,scanNik,date,masuk,pulang};break;}
+     if(arah>=0&&(time>=0||dt>=0)){map={r,nik,scanNik,date,dt,time,arah};break;}
+    }else if(time>=0||dt>=0||masuk>=0){map={r,nik,scanNik,date,dt,time:time>=0?time:masuk};break;}
    }
   }
-  if(map){if(type!=='Roster')map.directNik=['nik','nikkaryawan'].includes(normalize(cell(ws,map.r,map.nik)?.v));rowCount+=range.e.r-map.r;if(rowCount>maxRows)throw new Error(type+': jumlah baris melebihi kapasitas file.');found.push({name,ws,end:range.e.r,map,date1904});}
+  if(map){rowCount+=range.e.r-map.r;if(rowCount>maxRows)throw new Error(type+': jumlah baris melebihi kapasitas file.');found.push({name,ws,end:range.e.r,map,date1904});}
  }
  if(!found.length)throw new Error(type+': judul kolom tidak ditemukan atau tidak sesuai bulan. Lihat contoh format unggahan.');
  return found;
@@ -283,16 +286,17 @@ const direction=v=>{
 };
 function readScan(book,XLSX,settings,roster,type){
  const isLive=type==='Live Attendance';let matched=0,valid=0;
- const days=new Set();
+ const days=new Set(),machineIds=isLive?roster.liveMap:roster.fingerMap;
  for(const {name,ws,end,map:m,date1904} of headers(book,XLSX,type,settings.month)){
   for(let r=m.r+1;r<=end;r++){
-   const raw=cell(ws,r,m.nik);
+   const direct=cell(ws,r,m.scanNik),directNik=present(direct);
+   const raw=directNik?direct:cell(ws,r,m.nik);
    if(!present(raw)||alias.nik.includes(normalize(raw.v)))continue;
+   // Match the roster before reading dates or times in company-wide exports.
+   const apparent=idText(raw);
+   const nik=directNik?(roster.people.has(apparent)?apparent:null):machineIds.get(apparent);
+   if(!nik)continue;
    try{
-    // Company-wide exports can be much larger than the roster. Other NIK are ignored.
-    const apparent=String(typeof raw.v==='number'&&/^\d+$/.test(raw.w||'')?raw.w:raw.v??'').trim().toUpperCase();
-    const nik=m.directNik?(roster.people.has(apparent)?apparent:null):(isLive?roster.liveMap:roster.fingerMap).get(apparent);
-    if(!nik)continue;
     nikValue(raw);const dateCell=cell(ws,r,m.date>=0?m.date:m.dt);
     const d=toDate(value(dateCell),date1904);
     if(!d)throw new Error('Tanggal scan tidak valid.');
@@ -307,7 +311,7 @@ function readScan(book,XLSX,settings,roster,type){
     };
     const add=(k,t)=>{
      if(t===null)return;
-     if(k==='finger'&&t<cfg.breakStart)return;
+     if(k==='finger'&&!isBreakScan(t))return;
      valid++;
      row[k]=row[k]===null?t:k==='pulang'?Math.max(row[k],t):Math.min(row[k],t);
     };

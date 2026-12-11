@@ -8,7 +8,7 @@ function reader(message,onProgress=()=>{}){
  const promise=new Promise((resolve,reject)=>{
   finish=(err,data)=>{if(settled)return;settled=true;worker?.terminate();err?reject(err):resolve(data);};
   try{
-   worker=new Worker('absensi-worker.js?v=35.8');
+   worker=new Worker('absensi-worker.js?v=35.8.1');
    worker.onmessage=e=>{const m=e.data;if(m.type==='progress')onProgress(m.message);else if(m.type==='result')finish(null,m.result);else if(m.type==='error')finish(new Error(m.message));};
    worker.onerror=()=>finish(new Error('Pembaca Excel belum dapat dimuat. Periksa semua file Portal GA 35.8.'));
    worker.onmessageerror=()=>finish(new Error('Hasil pembacaan Excel tidak dapat diterima.'));
@@ -43,7 +43,7 @@ async function send(job,active,onProgress=()=>{}){
  if(status?.status!=='published')throw new Error('Hasil belum dikonfirmasi. Periksa penyimpanan.');
  return status;
 }
-const calendar=(office,month,filter,q,page)=>A.rpc('absensi358_halaman',{p_office:office,p_bulan:month+'-01',p_filter:filter,p_q:q,p_halaman:page});
+const calendar=(office,month,filter,q)=>A.rpc('absensi358_halaman',{p_office:office,p_bulan:month+'-01',p_filter:filter,p_q:q,p_halaman:0});
 const history=(employee,month,filter,page)=>A.rpc('absensi358_riwayat',{p_karyawan:employee,p_bulan:month?month+'-01':null,p_filter:filter,p_halaman:page});
 const save=(office,nik,row)=>A.rpc('absensi358_simpan',{p_office:office,p_nik:nik,p_tgl:row.tgl,p_sumber:row.sumber_id},true);
 g.AbsensiStore=Object.freeze({reader,createJob,send,calendar,history,save});
