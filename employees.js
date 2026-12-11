@@ -2,67 +2,196 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const { icon, escape: e, showToast, formError, openDialog, closeDialog } = window.PortalUI;
-  const repo = window.EmployeeStore;
+  const repo = window.EmployeeStore, A = window.Akses;
   const lower = value => String(value || '').toLocaleLowerCase('id-ID');
   const initials = nama => nama.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(word => [...word][0]).join('').toLocaleUpperCase('id-ID');
   const avatar = (person, zoom = false) => {
     const image = `<span class="employee-avatar" aria-hidden="true">${person.foto ? `<img src="${e(person.foto)}" alt="" loading="lazy">` : e(initials(person.nama))}</span>`;
     return zoom && person.foto ? `<button class="employee-photo-zoom" type="button" data-employee-action="photo" data-employee-id="${e(person.id)}" aria-label="Perbesar foto ${e(person.nama)}" aria-haspopup="dialog">${image}</button>` : image;
   };
+  const status = person => `<span class="employee-status" data-active="${person.aktif}">${person.aktif ? 'Aktif' : 'Nonaktif'}</span>`;
+  const jobKey = name => lower(name).trim().normalize('NFC');
+  const employeeName = person => `<button class="employee-name-button" type="button" data-employee-action="detail" data-employee-id="${e(person.id)}" aria-haspopup="dialog" aria-controls="employee-detail-dialog">${e(person.nama)}</button>`;
+  const detailDialog = $('employee-detail-dialog');
+  const detailTabs = [...$('employee-detail-tabs').querySelectorAll('[role="tab"]')];
+  const detailPanel = tab => $('employee-detail-' + tab + '-panel');
+  function accessKey() {
+    const p = A.profile;
+    return p ? JSON.stringify([p.id, p.peran, p.office_id, p.aktif, p.akses_portal, A.preview]) : '';
+  }
   let employees = [], photo = '', photoBlob=null, photoObjectUrl='', photoEdited=false, photoVersion = 0, editingEmployee = null, listRequest=0;
-  let selectedEmployeeId = null, detailRequest = 0;
+  let directoryAccess = accessKey(), detail = null;
+  function updateJobFilter(jobs) {
+    const select = $('employee-job-filter'), previous = select.value, options = new Map();
+    for (const name of [...jobs.map(job => job.nama), ...employees.map(person => person.jabatan)]) {
+      const key = jobKey(name);
+      if (key && !options.has(key)) options.set(key, name.trim());
+    }
+    select.replaceChildren(new Option('Semua jabatan', ''), ...[...options].map(([key, name]) => new Option(name, key)));
+    select.value = options.has(previous) ? previous : '';
+  }
   function render() {
-    const view=window.PreferensiPortal.value;
-    document.querySelectorAll('[data-employee-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.employeeView===view)));
+    const view = window.PreferensiPortal.value;
+    document.querySelectorAll('[data-employee-view]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.employeeView === view)));
     const q = lower($('employee-search').value.trim());
-    const results = employees.filter(person => (person.aktif===($('employee-active-filter').value!=='nonaktif'))&&(!q || lower([person.nama, person.nik, person.jabatan].join(' ')).includes(q)));
-    $('employee-result-count').textContent = `${results.length} karyawan`;
+    const active = $('employee-active-filter').value === 'aktif';
+    const job = $('employee-job-filter').value;
+    const results = employees.filter(person => person.aktif === active && (!job || jobKey(person.jabatan) === job) &&
+      (!q || lower([person.nama, person.nik, person.jabatan].join(' ')).includes(q)));
+    $('employee-result-count').textContent = `${new Intl.NumberFormat('id-ID').format(results.length)} karyawan`;
+    const host = $('employee-results');
     if (!results.length) {
-      $('employee-results').innerHTML = `<div class="empty-state"><span class="empty-symbol">${icon('users')}</span><h2>${q ? 'Karyawan tidak ditemukan' : 'Belum ada karyawan'}</h2><p>${q ? 'Coba cari dengan nama, NIK, atau jabatan lainnya.' : 'Daftarkan karyawan sekali, lalu pilih namanya saat serah terima perangkat.'}</p><button class="button button-secondary" type="button" data-employee-action="${q ? 'reset' : 'new'}">${q ? 'Reset pencarian' : icon('plus') + 'Tambah Karyawan'}</button></div>`;
+      const filtered = q || job || !active;
+      host.innerHTML = `<div class="empty-state"><span class="empty-symbol">${icon('users')}</span><h2>${filtered ? 'Karyawan tidak ditemukan' : 'Belum ada karyawan aktif'}</h2>${filtered ? '<p>Coba kata kunci atau filter lain.</p><button class="button button-secondary" type="button" data-employee-action="reset">Reset filter</button>' : ''}</div>`;
       return;
     }
-    if(view==='daftar'){
-      $('employee-results').innerHTML=`<div class="employee-list"><div class="employee-list-head" aria-hidden="true"><span>Nama karyawan</span><span>NIK</span><span>Jabatan</span><span>Status</span></div><ul aria-label="Daftar karyawan">${results.map(person=>`<li class="employee-list-row"><div class="employee-list-person">${avatar(person,true)}<div><button class="employee-name-button" type="button" data-employee-action="detail" data-employee-id="${e(person.id)}" aria-haspopup="dialog" aria-label="Detail ${e(person.nama)} NIK ${e(person.nik)}">${e(person.nama)}</button></div></div><span class="employee-list-nik">${e(person.nik)}</span><span class="employee-list-job">${e(person.jabatan)}</span><span class="employee-list-status">${person.aktif?'Aktif':'Nonaktif'}</span></li>`).join('')}</ul></div>`;return;
+    if (view === 'daftar') {
+      host.innerHTML = `<div class="employee-list"><div class="employee-list-head" aria-hidden="true"><span>Nama karyawan</span><span>NIK</span><span>Jabatan</span><span>Status</span></div><ul aria-label="Daftar karyawan">${results.map(person => `<li class="employee-list-row"><div class="employee-list-person">${avatar(person, true)}${employeeName(person)}</div><span class="employee-list-nik"><span class="employee-list-nik-label">NIK </span>${e(person.nik)}</span><span class="employee-list-job">${e(person.jabatan || '—')}</span><span class="employee-list-status">${status(person)}</span></li>`).join('')}</ul></div>`;
+      return;
     }
-    $('employee-results').innerHTML = `<ul class="employee-grid" aria-label="Daftar karyawan">${results.map(person => `<li class="employee-card"><div class="employee-card-head">${avatar(person, true)}<div><h2><button class="employee-name-button" type="button" data-employee-action="detail" data-employee-id="${e(person.id)}" aria-haspopup="dialog" aria-controls="employee-detail-dialog" aria-label="Detail ${e(person.nama)} NIK ${e(person.nik)}">${e(person.nama)}</button></h2><span class="employee-nik">NIK ${e(person.nik)}</span></div></div><dl><dt>Jabatan</dt><dd>${e(person.jabatan)}</dd><dt>Golongan</dt><dd>${e(person.golongan || '—')}</dd><dt>No. HP</dt><dd>${e(person.noHp || '—')}</dd><dt>Kamar mess</dt><dd>${e(person.kamarMess || '—')}</dd></dl></li>`).join('')}</ul>`;
+    host.innerHTML = `<ul class="employee-grid" aria-label="Daftar karyawan">${results.map(person => `<li class="employee-card"><div class="employee-card-head">${avatar(person, true)}<div><h2>${employeeName(person)}</h2><p class="employee-card-job">${e(person.jabatan || '—')}</p><span class="employee-nik">NIK ${e(person.nik)}</span></div></div>${status(person)}</li>`).join('')}</ul>`;
   }
   async function refresh() {
-    if(location.hash!=='#karyawan')return;const seq=++listRequest;await window.Akses.ready;
-    const [people]=await Promise.all([repo.list({photos:true}),window.PreferensiPortal.load()]);
-    if(seq!==listRequest||!window.Akses.profile)return;employees=people;render();
+    if (location.hash !== '#karyawan') return;
+    const seq = ++listRequest;
+    await A.ready;
+    if (!A.profile || seq !== listRequest || location.hash !== '#karyawan') return;
+    const access = accessKey();
+    const jobs = Promise.resolve().then(() => window.JabatanStore?.list?.()).catch(() => []);
+    const [people, master] = await Promise.all([repo.list({ photos: true }), jobs, window.PreferensiPortal.load()]);
+    if (seq !== listRequest || access !== accessKey() || location.hash !== '#karyawan') return;
+    employees = people;
+    updateJobFilter(master || []);
+    render();
   }
-  async function showEmployee(id) {
-    if (!id) return;
-    selectedEmployeeId = id;
-    const request = ++detailRequest;
+  const detailCurrent = state => detail === state && detailDialog.open && state.access === accessKey() && location.hash === '#karyawan';
+  function setDetailFeedback(message, action = '') {
+    const host = $('employee-detail-feedback');
+    host.replaceChildren();
+    if (!message) return;
+    const text = document.createElement('p');
+    text.className = 'employee-detail-message';
+    text.textContent = message;
+    host.append(text);
+    if (action) host.insertAdjacentHTML('beforeend', `<button class="button button-secondary" type="button" data-employee-action="${action}">Coba lagi</button>`);
+  }
+  function clearEmployeeDetail() {
     $('employee-detail-title').textContent = 'Detail karyawan';
+    for (const id of ['employee-detail-avatar', 'employee-detail-meta']) {
+      $(id).replaceChildren();
+      $(id).hidden = true;
+    }
+    $('employee-detail-tabs').hidden = true;
+    for (const button of detailTabs) {
+      const panel = $(button.getAttribute('aria-controls'));
+      panel.replaceChildren();
+      panel.hidden = true;
+    }
     $('employee-detail-edit').hidden = true;
-    $('employee-detail-content').innerHTML = '<p class="employee-detail-message">Memuat data karyawan…</p>';
-    openDialog('employee-detail-dialog');
-    try {
-      const [person, assets] = await Promise.all([repo.get(id), window.DeviceStore.heldAssets(id)]);
-      if (request !== detailRequest || !$('employee-detail-dialog').open) return;
-      $('employee-detail-title').textContent = person.nama;
-      $('employee-detail-content').innerHTML = `<div class="employee-profile-head">${avatar(person, true)}<div><strong>NIK ${e(person.nik)}</strong><span>${e(person.jabatan)}</span></div></div><dl class="employee-profile-fields"><dt>Golongan</dt><dd>${e(person.golongan || '—')}</dd><dt>Nomor HP</dt><dd>${e(person.noHp || '—')}</dd><dt>Kamar mess</dt><dd>${e(person.kamarMess || '—')}</dd></dl><section class="employee-assets" aria-labelledby="employee-assets-title"><h3 id="employee-assets-title">Aset yang dipegang</h3>${assets.length ? `<div class="employee-asset-head" aria-hidden="true"><span>Jenis perangkat</span><span>Nomor seri</span></div><ul class="employee-asset-list" aria-label="Jenis perangkat dan nomor seri">${assets.map(asset => `<li><span>${e(asset.jenis)}</span><strong>${e(asset.nomor)}</strong></li>`).join('')}</ul>` : '<p class="employee-detail-message">Belum ada aset yang dipegang.</p>'}</section>`;
-      const fields=$('employee-detail-content').querySelector('.employee-profile-fields');fields.insertAdjacentHTML('beforeend',`<dt>Tanggal Efektif Kerja</dt><dd>${person.tanggalEfektifKerja?e(window.PortalUI.dateText(person.tanggalEfektifKerja)):'Belum diisi'}</dd>`);
-      $('employee-detail-edit').hidden = !window.Akses.superAdmin() || !person.aktif;
-      window.DataAdmin?.employeeButton(person);
-      window.AbsensiUI?.mountHistory($('employee-detail-content'),person);
-    } catch (error) {
-      if (request !== detailRequest || !$('employee-detail-dialog').open) return;
-      $('employee-detail-content').innerHTML = `<p class="form-error" role="alert">${e(error.message)}</p><button class="button button-secondary" type="button" data-employee-action="retry-detail">Coba lagi</button>`;
+    $('delete-employee-slot')?.replaceChildren();
+    setDetailFeedback('');
+  }
+  function selectDetailTab(name) {
+    if (!detail?.person || !detailCurrent(detail)) return;
+    const canViewHistory = !!window.AbsensiUI?.canViewHistory?.();
+    $('employee-detail-absensi-tab').hidden = !canViewHistory;
+    if (!canViewHistory) {
+      detailPanel('absensi').replaceChildren();
+      detail.historyMounted = false;
+      if (name === 'absensi') name = 'profile';
+    }
+    detail.tab = name;
+    for (const button of detailTabs) {
+      const selected = button.dataset.employeeDetailTab === name;
+      button.setAttribute('aria-selected', String(selected));
+      button.tabIndex = selected ? 0 : -1;
+      $(button.getAttribute('aria-controls')).hidden = !selected;
+    }
+    if (name === 'devices' && detail.assets === 'idle') loadEmployeeAssets(detail);
+    if (name === 'absensi' && !detail.historyMounted) {
+      window.AbsensiUI.mountHistory(detailPanel('absensi'), detail.person, { expanded: true });
+      detail.historyMounted = true;
     }
   }
-  $('employee-detail-dialog').addEventListener('close', () => { selectedEmployeeId = null; detailRequest++; });
+  async function loadEmployeeAssets(state) {
+    if (!detailCurrent(state) || state.assets === 'loading') return;
+    const request = ++state.assetRequest, panel = detailPanel('devices');
+    state.assets = 'loading';
+    panel.innerHTML = '<p class="employee-detail-message" role="status">Memuat perangkat…</p>';
+    try {
+      const assets = await window.DeviceStore.heldAssets(state.id);
+      if (!detailCurrent(state) || request !== state.assetRequest) return;
+      state.assets = 'ready';
+      panel.innerHTML = assets.length ? `<table class="employee-asset-table"><caption class="sr-only">Perangkat yang dipegang</caption><thead><tr><th scope="col">Jenis perangkat</th><th scope="col">Nomor seri</th></tr></thead><tbody>${assets.map(asset => `<tr><td>${e(asset.jenis)}</td><td>${e(asset.nomor)}</td></tr>`).join('')}</tbody></table>` : '<p class="employee-detail-message">Belum ada perangkat yang dipegang.</p>';
+    } catch (error) {
+      if (!detailCurrent(state) || request !== state.assetRequest) return;
+      state.assets = 'error';
+      panel.innerHTML = `<p class="employee-detail-message" role="alert">${e(error.message)}</p><button class="button button-secondary" type="button" data-employee-action="retry-assets">Coba lagi</button>`;
+    }
+  }
+  function renderEmployeeDetail(person) {
+    const fields = [['Golongan', person.golongan], ['No. HP', person.noHp], ['Kamar mess', person.kamarMess],
+      ['Tanggal efektif kerja', person.tanggalEfektifKerja ? window.PortalUI.dateText(person.tanggalEfektifKerja) : 'Belum diisi']];
+    $('employee-detail-title').textContent = person.nama;
+    $('employee-detail-avatar').innerHTML = avatar(person, true);
+    $('employee-detail-avatar').hidden = false;
+    $('employee-detail-meta').innerHTML = `<span>${e(person.jabatan || '—')}</span><span class="employee-nik">NIK ${e(person.nik)}</span>${status(person)}`;
+    $('employee-detail-meta').hidden = false;
+    detailPanel('profile').innerHTML = `<dl class="employee-profile-fields">${fields.map(([label, value]) => `<div><dt>${label}</dt><dd>${e(value || '—')}</dd></div>`).join('')}</dl>`;
+    $('employee-detail-edit').hidden = !A.superAdmin() || !person.aktif;
+    window.DataAdmin?.employeeButton(person);
+  }
+  async function showEmployee(id, tab = 'profile') {
+    if (!id || !A.profile || location.hash !== '#karyawan') return;
+    const state = { id, access: accessKey(), person: null, tab, assets: 'idle', assetRequest: 0, historyMounted: false };
+    detail = state;
+    clearEmployeeDetail();
+    setDetailFeedback('Memuat data karyawan…');
+    openDialog('employee-detail-dialog');
+    try {
+      const person = await repo.get(id);
+      if (!detailCurrent(state)) return;
+      state.person = person;
+      renderEmployeeDetail(person);
+      setDetailFeedback('');
+      $('employee-detail-tabs').hidden = false;
+      selectDetailTab(tab);
+    } catch (error) {
+      if (detailCurrent(state)) setDetailFeedback(error.message, 'retry-detail');
+    }
+  }
+  detailDialog.addEventListener('close', () => {
+    if (detailDialog.open) return;
+    detail = null;
+    clearEmployeeDetail();
+  });
+  $('employee-detail-tabs').addEventListener('click', event => {
+    const tab = event.target.closest('[role="tab"]');
+    if (tab) selectDetailTab(tab.dataset.employeeDetailTab);
+  });
+  $('employee-detail-tabs').addEventListener('keydown', event => {
+    const tabs = detailTabs.filter(button => !button.hidden), index = tabs.indexOf(event.target);
+    if (index < 0 || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    const next = event.key === 'Home' ? tabs[0] : event.key === 'End' ? tabs.at(-1) :
+      tabs[(index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+    event.preventDefault();
+    selectDetailTab(next.dataset.employeeDetailTab);
+    next.focus();
+  });
   $('employee-detail-edit').addEventListener('click', async () => {
     const button = $('employee-detail-edit');
-    if (!selectedEmployeeId || !window.Akses.superAdmin() || button.disabled) return;
+    if (!detail?.person?.aktif || !detailCurrent(detail) || !A.superAdmin() || button.disabled) return;
     button.disabled = true;
-    try { await editEmployee(selectedEmployeeId); } catch (error) { showToast(error.message); }
+    try { await editEmployee(detail.id); } catch (error) { showToast(error.message); }
     finally { button.disabled = false; }
   });
-  function refreshDetail() { if (selectedEmployeeId && $('employee-detail-dialog').open) showEmployee(selectedEmployeeId); }
-  document.addEventListener('devices:changed', refreshDetail);
+  function refreshDetail() { if (detail && detailDialog.open) showEmployee(detail.id, detail.tab); }
+  document.addEventListener('devices:changed', () => {
+    if (!detail?.person || !detailCurrent(detail)) return;
+    detail.assetRequest++;
+    detail.assets = 'idle';
+    if (detail.tab === 'devices') loadEmployeeAssets(detail);
+  });
   document.addEventListener('data:muat-ulang', refreshDetail);
   function renderPhoto() {
     $('employee-photo-preview').innerHTML = photo ? `<img src="${e(photo)}" alt="">` : e(initials($('employee-name').value)) || icon('user');
@@ -104,13 +233,21 @@
     if (action === 'new') newEmployee().catch(error => showToast(error.message));
     if (action === 'photo') showPhoto(button.dataset.employeeId).catch(error => showToast(error.message));
     if (action === 'detail') showEmployee(button.dataset.employeeId);
-    if (action === 'retry-detail') showEmployee(selectedEmployeeId);
-    if (action === 'reset') { $('employee-search').value = ''; render(); $('employee-search').focus(); }
+    if (action === 'retry-detail' && detail) showEmployee(detail.id, detail.tab);
+    if (action === 'retry-assets' && detail) loadEmployeeAssets(detail);
+    if (action === 'reset') {
+      $('employee-search').value = '';
+      $('employee-active-filter').value = 'aktif';
+      $('employee-job-filter').value = '';
+      render();
+      $('employee-search').focus();
+    }
     if (event.target.closest('[data-open-employees]')) document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
   });
   $('employee-search').addEventListener('input', render);
   document.querySelectorAll('[data-employee-view]').forEach(button=>button.addEventListener('click',async()=>{const buttons=[...document.querySelectorAll('[data-employee-view]')];if(button.disabled||button.dataset.employeeView===window.PreferensiPortal.value)return;buttons.forEach(b=>b.disabled=true);try{await window.PreferensiPortal.save(button.dataset.employeeView);render();}catch(error){showToast('Pilihan tampilan belum tersimpan. '+error.message);}finally{buttons.forEach(b=>b.disabled=false);}}));
   $('employee-active-filter').addEventListener('change',render);
+  $('employee-job-filter').addEventListener('change',render);
   $('employee-name').addEventListener('input', renderPhoto);
   $('employee-photo-remove').addEventListener('click', clearPhoto);
   $('employee-dialog').addEventListener('close', clearPhoto);
@@ -129,15 +266,16 @@
       const employee = editing ? await repo.update(editing.id, { ...data, expectedRevision: editing.revision }) : await repo.create(data);
       window.FormGuard?.clean($('employee-form')); closeDialog('employee-dialog'); $('employee-search').value = ''; await refresh();
       document.dispatchEvent(new CustomEvent('employees:changed'));
-      if (editing && selectedEmployeeId === employee.id) refreshDetail();
+      if (editing && detail?.id === employee.id) refreshDetail();
       showToast(editing ? 'Data karyawan diperbarui.' : `${employee.nama} ditambahkan. Namanya sudah tersedia untuk dipilih.`);
     } catch (error) { formError('employee-form-error', error.message); }
     finally { button.disabled = false; }
   });
 
   async function showPhoto(id) {
+    const access = accessKey();
     const person = await repo.get(id);
-    if (!person.foto) return;
+    if (access !== accessKey() || location.hash !== '#karyawan' || !person.foto) return;
     $('employee-photo-large-title').textContent = person.nama;
     $('employee-photo-large').src = person.foto;
     $('employee-photo-large').alt = 'Foto ' + person.nama;
@@ -149,10 +287,6 @@
       try { await fillJobs($('employee-job').value || event.detail?.id); } catch (error) { formError('employee-form-error', error.message); }
     }
     refresh().catch(error => showToast(error.message)); refreshDetail();
-  });
-  document.addEventListener('akses:berubah', () => {
-    $('employee-detail-edit').hidden = !window.Akses.superAdmin();
-    if (!window.Akses.superAdmin()) $('employee-dialog').close();
   });
 
   // A single searchable, keyboard-accessible picker shared by both device forms.
@@ -230,8 +364,32 @@
   }
   window.EmployeeUI = Object.freeze({ createPicker });
   refresh().catch(error => showToast(error.message));
-document.addEventListener('akses:berubah',()=>{listRequest++;if(!window.Akses.profile){employees=[];render();$('employee-detail-dialog').close();}else{if(!window.Akses.canWrite()){$('employee-detail-dialog').close();}refresh().catch(error=>showToast(error.message));}});
-  window.addEventListener('hashchange',()=>refresh().catch(error=>showToast(error.message)));
+  document.addEventListener('akses:berubah', () => {
+    const access = accessKey();
+    if (access !== directoryAccess) {
+      directoryAccess = access;
+      listRequest++;
+      employees = [];
+      $('employee-search').value = '';
+      $('employee-active-filter').value = 'aktif';
+      $('employee-job-filter').value = '';
+      updateJobFilter([]);
+      render();
+      const edit = $('employee-dialog');
+      if (edit.open) {
+        window.FormGuard?.clean($('employee-form'));
+        edit.close();
+      }
+      if (detailDialog.open) detailDialog.close();
+      const photoDialog = $('employee-photo-dialog');
+      if (photoDialog.open) photoDialog.close();
+    }
+    if (A.profile) refresh().catch(error => showToast(error.message));
+  });
+  window.addEventListener('hashchange', () => {
+    if (location.hash !== '#karyawan' && detailDialog.open) detailDialog.close();
+    refresh().catch(error => showToast(error.message));
+  });
   document.addEventListener('employees:changed',()=>refresh().catch(error=>showToast(error.message)));
   document.addEventListener('data:muat-ulang',()=>refresh().catch(error=>showToast(error.message)));
 })();

@@ -23,6 +23,35 @@
    entries.push({id,data});
   });return {entries,issues};
  }
+ function fillSelected(changes,selected,fields,records,today){
+  const ids=new Set(selected),patch={};
+  if(!ids.size)throw new Error('Centang minimal satu baris.');
+  if(clean(fields.tanggal))patch.tanggal=I.date(fields.tanggal);
+  if(clean(fields.tujuan)){
+   patch.tujuan=clean(fields.tujuan);
+   if(patch.tujuan.length>140)throw new Error('Tujuan maksimal 140 karakter.');
+  }
+  if(clean(fields.status)){
+   patch.status=T.STATUS.find(value=>normal(value)===normal(fields.status));
+   if(!patch.status)throw new Error('Pilih status yang tersedia.');
+  }
+  if(!Object.keys(patch).length)throw new Error('Isi tanggal, tujuan, atau status yang ingin diterapkan.');
+
+  const result=new Map(changes),byId=new Map(records.map(doc=>[doc.id,doc])),affected=[];
+  for(const id of ids){
+   const doc=byId.get(id),draft=changes.get(id);
+   if(!doc||T.isFinal(doc.statusTerakhir))throw new Error('Salah satu dokumen terpilih sudah tidak aktif.');
+   if(draft&&doc.revision!==draft.doc.revision)throw new Error('Salah satu dokumen berubah. Periksa dan gunakan versi terbaru sebelum menerapkan isian.');
+   const baseline=draft?.defaults||defaults(doc,today);
+   const previous=draft?.values||baseline,values={...previous,...patch};
+   if(same(values,previous))continue;
+   if(same(values,baseline))result.delete(id);
+   else result.set(id,{doc:{...(draft?.doc||doc)},values,defaults:{...baseline}});
+   affected.push(id);
+  }
+  if(result.size>maxRows)throw new Error('Maksimal 500 perubahan dalam satu penyimpanan.');
+  return {changes:result,affected};
+ }
  const aliases={no:null,kode:'kode',kodedokumen:'kode',dokumen:'nama',namadokumen:'nama',namaperihaldokumen:'nama',posisisekarang:'posisi',statussaatini:'statusLama',bu:'bu',office:'office',tanggalperpindahan:'tanggal',tanggal:'tanggal',tujuan:'tujuan',tujuanpemegangbaru:'tujuan',pemegangbaru:'tujuan',statusbaru:'status',status:'status',catatan:'catatan',noteperpindahan:'catatan'};
  function paste(changes,text,startRow,startColumn,visible,records,today){
   if(!Number.isInteger(startRow)||startRow<0||startRow>=visible.length||!Number.isInteger(startColumn)||startColumn<0||startColumn>=columns.length)throw new Error('Pilih sel perpindahan yang tersedia.');
@@ -46,5 +75,5 @@
   if(result.size>maxRows)throw new Error('Maksimal 500 perubahan dalam satu penyimpanan.');
   return {changes:result,count:data.length};
  }
- g.TrackingSheetDomain=Object.freeze({columns,maxRows,defaults,same,validate,paste});
+ g.TrackingSheetDomain=Object.freeze({columns,maxRows,defaults,same,validate,paste,fillSelected});
 })(window);

@@ -53,7 +53,7 @@
   dialog.querySelectorAll('[data-ti-delete]').forEach(button=>{button.disabled=locked;});
   form.setAttribute('aria-busy',busy?'true':'false');
  }
- function focusCell(row,col){const control=$(cellId(row,col));if(control&&!control.disabled){control.focus();control.scrollIntoView({block:'nearest',inline:'nearest'});}}
+ function focusCell(row,col){const control=$(cellId(row,col));if(control&&!control.disabled){control.focus({preventScroll:true});control.scrollIntoView({block:'nearest',inline:'nearest'});}}
  function clearRow(index){issues.delete(index);checked.delete(index);}
  function inspect(){
   const result=D.validate(rows.map(row=>initialVisible?row:{...row,posisiAwal:'',tanggalPosisiAwal:'',statusAwal:''}),context);issues=new Map(result.issues.map(item=>[item.index,item.errors]));checked=new Set(result.entries.filter(entry=>!issues.has(entry.index)).map(entry=>entry.index));entries=result.entries;update();
@@ -89,7 +89,15 @@
    if(!keep){initialVisible=false;rows=Array.from({length:5},()=>D.blank(context));issues=new Map();checked=new Set();entries=[];receipt=null;}
    stage=S.pending?'pending':'draft';
    $('ti-office').textContent=context.administrator?'Office dapat dipilih per baris':`Office: ${g.OfficeStore.name(context.officeId)||'Office akun'}`;
-   message(stage==='pending'?`Ada kiriman ${S.pending.count} dokumen yang belum dikonfirmasi. Periksa penyimpanan sebelum melanjutkan.`:'');renderRows();dialog.showModal();g.FormGuard?.clean(form);if(stage==='draft')focusCell(0,0);else await submit('check');
+   message(stage==='pending'?`Ada kiriman ${S.pending.count} dokumen yang belum dikonfirmasi. Periksa penyimpanan sebelum melanjutkan.`:'');
+   renderRows();
+   const blankName=stage==='draft'?rows.findIndex(row=>!row.namaDokumen.trim()):-1;
+   const firstName=$(cellId(blankName,0));
+   if(firstName)firstName.autofocus=true;
+   dialog.showModal();
+   g.FormGuard?.clean(form);
+   if(firstName&&document.activeElement!==firstName)focusCell(blankName,0);
+   if(stage==='pending')await submit('check');
   }finally{opening=false;}
  }
  function close(){if(!busy)dialog.close();}

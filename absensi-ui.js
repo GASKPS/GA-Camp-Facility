@@ -309,10 +309,11 @@ async function saveDetail(){
  }catch(err){if(seq===detailSeq&&detailValid(d)&&dialog.open){const n=$('abs-save-message');n.textContent=err.message;n.dataset.tone='error';n.hidden=false;}}
  finally{if(seq===detailSeq){b.disabled=false;b.textContent='Simpan';}}
 }
-function mountHistory(host,person){
+function mountHistory(host,person,{expanded=false}={}){
  host.querySelector('[data-abs-history]')?.remove();if(!allowed())return;
- const k=identity(),section=document.createElement('section');section.className='abs-history';section.dataset.absHistory='true';
- section.innerHTML=`<div class="abs-history-head"><div><h3>Riwayat Absensi</h3><p>Hasil sementara dan catatan yang disimpan.</p></div><button type="button" class="button button-secondary" data-abs-history-toggle aria-expanded="false">Lihat riwayat</button></div><div data-abs-history-body hidden><div class="abs-history-filters"><label><span>Bulan (opsional)</span><input type="month" data-abs-history-month max="${e(D.today().slice(0,7))}"></label><label><span>Status</span><select data-abs-history-filter><option value="semua">Semua</option><option value="perlu">Perlu dicek</option><option value="tersimpan">Tersimpan</option><option value="sementara">Sementara</option></select></label></div><div data-abs-history-rows aria-live="polite"></div><div class="pagination" data-abs-history-pages hidden></div></div>`;
+ const k=identity(),section=document.createElement('section');section.className=expanded?'abs-history abs-history-inline':'abs-history';section.dataset.absHistory='true';
+ const heading=expanded?'':`<div class="abs-history-head"><div><h3>Riwayat Absensi</h3><p>Hasil sementara dan catatan yang disimpan.</p></div><button type="button" class="button button-secondary" data-abs-history-toggle aria-expanded="false">Lihat riwayat</button></div>`;
+ section.innerHTML=`${heading}<div data-abs-history-body${expanded?'':' hidden'}><div class="abs-history-filters"><label><span>Bulan (opsional)</span><input type="month" data-abs-history-month max="${e(D.today().slice(0,7))}"></label><label><span>Status</span><select data-abs-history-filter><option value="semua">Semua</option><option value="perlu">Perlu dicek</option><option value="tersimpan">Tersimpan</option><option value="sementara">Sementara</option></select></label></div><div data-abs-history-rows aria-live="polite"></div><div class="pagination" data-abs-history-pages hidden></div></div>`;
  host.append(section);
  const get=s=>section.querySelector(s),valid=()=>section.isConnected&&k===identity()&&allowed()&&location.hash==='#karyawan'&&$('employee-detail-dialog').open;
  let req=0,n=1,records=[];
@@ -329,6 +330,7 @@ function mountHistory(host,person){
   else if(b.hasAttribute('data-abs-history-day')){const r=records[Number(b.dataset.absHistoryDay)];if(r)openDay({nama:person.nama,nik:r.nik},r,'history',{office:r.office_id,host:section,onSave:refresh});}
  });
  section.addEventListener('change',event=>{if(event.target.matches('[data-abs-history-month],[data-abs-history-filter]')){n=1;refresh();}});
+ if(expanded)refresh();
 }
 root.addEventListener('click',event=>{
  const b=event.target.closest('button');if(!b||b.disabled||!routeActive())return;
@@ -359,5 +361,5 @@ dialog.addEventListener('click',event=>{
 });
 dialog.addEventListener('close',()=>{detail=null;detailSeq++;$('abs-detail-save').textContent='Simpan';});
 document.addEventListener('akses:berubah',sync);g.addEventListener('hashchange',handleRoute);A.ready.then(sync).catch(()=>{});
-g.AbsensiUI=Object.freeze({mountHistory});
+g.AbsensiUI=Object.freeze({canViewHistory:allowed,mountHistory});
 })(window);

@@ -24,7 +24,7 @@
 .ti-message{border:1px solid var(--line-strong);background:var(--accent-soft);color:var(--text);border-radius:6px;margin:0 26px 14px;padding:11px 14px;font-size:13px;line-height:1.5;flex:0 0 auto;max-height:120px;overflow:auto}
 .ti-message[data-tone="error"]{background:#fff5f3;color:#a3291c;border-color:#f2c0b8}
 .ti-message[data-tone="success"]{background:#f0f9f4;color:#236242;border-color:#bfdcc9}
-.ti-frame{min-height:150px;max-height:54dvh;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;border-block:1px solid var(--line);background:var(--surface);flex:1 1 auto}
+.ti-frame{min-height:150px;max-height:54dvh;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;scroll-padding:48px 8px 8px 48px;border-block:1px solid var(--line);background:var(--surface);flex:1 1 auto}
 .ti-table{table-layout:fixed;width:1514px;border-collapse:separate;border-spacing:0;font-size:13px}
 .ti-table th,.ti-table td{border-right:1px solid var(--line);border-bottom:1px solid var(--line);text-align:left;vertical-align:top;padding:0;background:var(--surface)}
 .ti-table thead th{position:sticky;top:0;z-index:3;padding:13px 12px;background:var(--bg);font-size:12px;font-weight:600;line-height:1.5;white-space:nowrap;color:var(--text)}
@@ -43,6 +43,12 @@
 .ti-table :is(input,select,textarea)[aria-invalid="true"]{background:#fff5f3;border-color:#d96556}
 .ti-table :is(input,select,textarea):disabled{background:var(--surface);opacity:.85;cursor:default;border-color:transparent;color:var(--text)}
 .ti-table select:disabled{color:var(--muted);background:var(--bg);opacity:1}
+.ti-table tbody tr:has([data-ti-cell]:focus) > :is(th,td),
+.ti-table tbody tr:has([data-ti-cell]:focus) [data-ti-cell]:where(:not(:focus,:disabled,[aria-invalid="true"])){
+ background:var(--accent-soft);
+ background:color-mix(in srgb,var(--surface),var(--accent-soft));
+}
+.ti-table tbody tr:has([data-ti-cell]:focus) > td:nth-child(2){background:var(--accent-soft)}
 .ti-cell-error{display:block;padding:0 10px 9px;font-size:11px;color:#ae3325;line-height:1.5;overflow-wrap:anywhere}
 .ti-status-cell{padding:14px 8px!important}
 .ti-row-status{display:inline-block;color:var(--muted);font-size:11px;line-height:1.45}
