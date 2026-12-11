@@ -95,6 +95,7 @@
     const p = A.profile;if(accountId!==p?.id){accountId=p?.id;photoBusy=false;passwordBusy=false;accessBusy=false;clearPhoto();resetPassword();closeAccess();freezePhoto(false);$('ga-password-save').disabled=false;userRequest++;users=[];$('ga-users-list').replaceChildren();}
     $('ga-profile-name').textContent = p?.nama || 'Profil saya'; $('ga-profile-email').textContent = p?.email || '';
     $('ga-profile-role').textContent = S.roles[p?.peran] || '';
+    $('ga-profile-back').hidden = isPortal && p?.peran === 'crew';
     $('ga-tab-users').hidden = !A.superAdmin();
     $('ga-tab-download').hidden = !A.canWrite();
     $('ga-tab-offices').hidden=!isPortal||!A.administrator();
@@ -248,7 +249,7 @@
     const crew=$('ga-access-role').value==='crew';
     const sa = ['administrator','super_admin'].includes($('ga-access-role').value);
     for (const id of ['ga-access-portal', 'ga-access-mess']) { $(id).disabled = sa||crew; if (sa) $(id).checked = true; if(crew)$(id).checked=id==='ga-access-portal'; }
-    $('ga-access-help').textContent = crew?'Crew hanya mencatat barang keluar dan mengisi hitungan fisik pada office penugasannya.':sa ? ($('ga-access-role').value==='administrator'?'Administrator mengelola seluruh akses, penghapusan, dan aktivasi kembali data.':'Super Admin mengelola master serta akses Admin dan Pembaca di kedua web.') : $('ga-access-role').value === 'admin' ? 'Admin dapat mencatat dokumen, SKC, serah terima perangkat, dan update mess. Data master dikelola Super Admin.' : 'Pembaca hanya dapat melihat data pada web yang diizinkan.';
+    $('ga-access-help').textContent = crew?'Crew dapat mengelola profil dan kata sandinya melalui Portal GA.':sa ? ($('ga-access-role').value==='administrator'?'Administrator mengelola seluruh akses, penghapusan, dan aktivasi kembali data.':'Super Admin mengelola master serta akses Admin dan Pembaca di kedua web.') : $('ga-access-role').value === 'admin' ? 'Admin dapat mencatat dokumen, SKC, serah terima perangkat, dan update mess. Data master dikelola Super Admin.' : 'Pembaca hanya dapat melihat data pada web yang diizinkan.';
   }
   $('ga-users-list').addEventListener('click', event => {
     const button = event.target.closest('[data-edit-access]'); if (!button || !A.superAdmin() || accessBusy) return;

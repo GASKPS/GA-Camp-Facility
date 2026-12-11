@@ -98,17 +98,17 @@
   document.addEventListener('akses:berubah',route);
   function route() {
     const pages = { tracking: ['tracking-page', 'Tracking Dokumen'], 'link-kerja': ['links-page', 'Link Kerja'], karyawan: ['employees-page', 'Data Karyawan'], 'ht-hp': ['devices-page', 'Data Perangkat'], mess: ['mess-admin-page','Update Data Mess'], profil: ['profile-page', 'Profil & Pengaturan'], agenda: ['agenda-page','Tamu & Catatan'], absensi: ['absensi-page','Absensi'] };
-    pages.stok = ['stok-page', 'Stok Barang & Opname'];
     pages.agenda[1]=window.Akses.canWrite()?'Tamu & Catatan':'Data Tamu';
     const requested = window.location.hash.slice(1);
-    const crew=window.Akses.profile?.peran==='crew';if(crew&&!['stok','profil'].includes(requested))history.replaceState(null,'',location.pathname+location.search+'#stok');
-    const routeName = crew&&!['stok','profil'].includes(requested)?'stok':Object.hasOwn(pages, requested) ? requested : 'link-kerja';
-    document.body.classList.toggle('crew-account',crew);
-    document.querySelectorAll('[data-route]').forEach(a=>{a.hidden=crew&&!['stok','profil'].includes(a.dataset.route);});
+    const crew = window.Akses.profile?.peran === 'crew';
+    const routeName = crew ? 'profil' : Object.hasOwn(pages, requested) ? requested : 'link-kerja';
+    if (crew && requested !== routeName) history.replaceState(null, '', `#${routeName}`);
+    $('open-menu').hidden = crew;
     Object.entries(pages).forEach(([name, page]) => { $(page[0]).hidden = name !== routeName; });
     $('page-label').textContent = pages[routeName][1];
     document.title = `${$('page-label').textContent} · GA Services`;
     document.querySelectorAll('[data-route]').forEach(a => {
+      a.hidden = crew && a.dataset.route !== routeName;
       const active = a.dataset.route === routeName;
       a.classList.toggle('active', active);
       if (active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
