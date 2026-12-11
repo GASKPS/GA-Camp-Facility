@@ -5,6 +5,13 @@ const root=$('absensi-page');
 if(!root)return;
 const icon=n=>n==='upload'||n==='chevron-down'?`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${n==='upload'?'M12 16V3M7 8l5-5 5 5M4 16v5h16v-5':'m6 9 6 6 6-6'}"/></svg>`:U.icon(n);
 const fileKinds=[['roster','Roster','NIK, nama, kode roster, ID mesin (opsional)'],['live','Live Attendance','Employee No., Date, Time, In/Out'],['finger','Finger selesai istirahat','Employee No., Date, Time']];
+const weekdayNames=['Min','Sen','Sel','Rab','Kam','Jum','Sab'];
+const weekday=date=>new Date(date+'T00:00:00Z').getUTCDay();
+const legendItems=[
+ ['late','Terlambat'],['one-missing','Satu catatan LA kosong'],['missing','IN dan OUT kosong'],
+ ['review','Perlu dicek'],['normal','Sesuai roster'],['unexamined','Belum diperiksa'],['saved','Tersimpan']
+];
+const legend=()=>legendItems.map(([tone,label])=>`<span><i class="abs-dot abs-${tone}" aria-hidden="true"></i>${label}</span>`).join('');
 root.innerHTML=`
  <div class="page-heading abs-heading"><div><p class="page-kicker">KEHADIRAN KARYAWAN</p><h1>Absensi</h1><p class="page-description">Periksa roster, Live Attendance, dan waktu kembali istirahat.</p></div><div class="abs-timezone">${icon('clock')} Waktu Indonesia Timur (WIT)</div></div>
  <p class="abs-notice" id="abs-access" hidden role="status"></p>
@@ -18,7 +25,7 @@ root.innerHTML=`
     <div class="field"><label for="abs-from">Periksa dari</label><input type="date" id="abs-from" required></div>
     <div class="field"><label for="abs-to">Sampai</label><input type="date" id="abs-to" required></div>
    </div>
-   <div class="abs-rules"><div class="abs-rule-title"><strong>Batas jam masuk</strong><small>Lewat dari jam ini = terlambat</small></div><label><span>Shift D</span><input id="abs-time-d" type="time" required value="07:01"></label><label><span>Shift N</span><input id="abs-time-n" type="time" required value="13:00"></label><div class="abs-rule-break"><strong>Finger istirahat · Shift D</strong><span>13.00–13.30 tepat waktu · sebelum 13.00 diabaikan</span></div></div>
+   <div class="abs-rules"><div class="abs-rule-title"><strong>Batas jam masuk</strong><small>Lewat dari jam ini = terlambat</small></div><label><span>Shift D</span><input id="abs-time-d" type="time" required value="07:01"></label><label><span>Shift N</span><input id="abs-time-n" type="time" required value="13:00"></label><div class="abs-rule-break"><strong>Finger istirahat · Shift D</strong><span>13.00–13.30 tepat waktu · scan di luar 13.00–17.00 diabaikan</span></div></div>
    <div class="abs-files">${fileKinds.map(([key,title,desc],i)=>`<article class="abs-file"><div class="abs-file-head"><span class="abs-step">${i+1}</span><div><h3>${title}</h3><p>${desc}</p></div><button type="button" class="abs-link abs-template" data-abs-template="${key}" title="Unduh template ${title}" aria-label="Unduh template ${title}">${icon('download')}<span>Template</span></button></div><label class="abs-file-pick" for="abs-file-${key}"><span data-icon="upload">${icon('upload')}</span><span id="abs-filename-${key}">Pilih file .xlsx / .csv</span><input type="file" id="abs-file-${key}" accept=".xlsx,.csv" aria-label="Pilih file ${title}"></label></article>`).join('')}</div>
    <div class="abs-import-actions"><div><p>File dibaca di perangkat Anda. Hasil sementara berlaku 7 hari.</p><small>Format .xlsx / .csv, maksimal 40 MB setiap file.</small></div><button type="button" id="abs-start" class="button button-primary">${icon('search')} Periksa absensi</button><button type="button" id="abs-confirm" class="button button-primary" hidden>Catat hasil sementara</button><button type="button" id="abs-resume" class="button button-primary" hidden>Periksa penyimpanan</button><button type="button" id="abs-cancel" class="button button-secondary" hidden>Batalkan kiriman</button></div>
    <p id="abs-progress" class="abs-notice" role="status" aria-live="polite" hidden></p>
@@ -28,15 +35,14 @@ root.innerHTML=`
   <div class="abs-panel-head abs-calendar-head"><div><h2 id="abs-calendar-title">Kalender hasil</h2><p id="abs-period">Pilih periode pemeriksaan</p></div><div id="abs-updated" class="abs-meta"></div></div>
   <div class="abs-stats" id="abs-stats"></div>
   <div class="abs-toolbar"><div class="abs-filters" role="group" aria-label="Filter hasil"><button type="button" data-abs-filter="semua" aria-pressed="true">Semua</button><button type="button" data-abs-filter="perlu" aria-pressed="false">Perlu dicek</button><button type="button" data-abs-filter="terlambat" aria-pressed="false">Terlambat</button><button type="button" data-abs-filter="kosong" aria-pressed="false">LA kosong</button><button type="button" data-abs-filter="istirahat" aria-pressed="false">Finger</button><button type="button" data-abs-filter="tersimpan" aria-pressed="false">Tersimpan</button></div><label class="abs-search">${icon('search')}<input type="search" id="abs-search" maxlength="150" placeholder="Cari nama atau NIK" aria-label="Cari nama atau NIK"></label></div>
-  <div class="abs-legend"><span><i class="abs-dot abs-late"></i>Terlambat</span><span><i class="abs-dot abs-missing"></i>LA kosong</span><span><i class="abs-dot abs-break"></i>Finger</span><span><i class="abs-dot abs-review"></i>Perlu dicek</span><span><i class="abs-dot abs-saved"></i>Tersimpan</span><span>Klik kode atau nama untuk detail.</span></div>
+  <div class="abs-legend">${legend()}<span class="abs-legend-help">Titik menandai temuan tambahan.</span></div>
   <div id="abs-calendar-content" aria-live="polite"><div class="abs-empty">Belum ada hasil pemeriksaan.</div></div>
-  <div id="abs-pages" class="pagination" hidden></div>
  </section>
  </div>`;
 const dialog=document.createElement('dialog');dialog.id='abs-detail-dialog';dialog.className='form-dialog abs-detail-dialog';dialog.setAttribute('aria-labelledby','abs-detail-title');
 dialog.innerHTML=`<div class="dialog-heading"><div><p class="dialog-kicker">ABSENSI</p><h2 id="abs-detail-title">Detail absensi</h2><p id="abs-detail-subtitle" class="abs-meta"></p></div><button type="button" class="icon-button" data-abs-close aria-label="Tutup detail absensi">${icon('close')}</button></div><div class="form-body" id="abs-detail-body"></div><div class="dialog-actions"><button type="button" id="abs-detail-back" class="button button-secondary" hidden>Kembali</button><button type="button" data-abs-close class="button button-secondary">Tutup</button><button type="button" id="abs-detail-save" class="button button-primary" hidden>Simpan</button></div>`;
 document.body.append(dialog);
-let key='',epoch=0,listRequest=0,officeRequest=0,filter='semua',page=1,result=null,offices=[],busy=false,pending=null,prepared=null,reader=null,searchTimer=null,detail=null,detailSeq=0,initialized=false;
+let key='',epoch=0,listRequest=0,officeRequest=0,filter='semua',result=null,offices=[],busy=false,pending=null,prepared=null,reader=null,searchTimer=null,detail=null,detailSeq=0,initialized=false;
 const identity=()=>{const p=A.profile;return p?JSON.stringify([p.id,p.peran,p.office_id,p.aktif,p.akses_portal,A.preview]):'';};
 const allowed=()=>!!A.profile&&A.canWrite()&&!A.preview;
 const routeActive=()=>location.hash==='#absensi'&&allowed();
@@ -71,11 +77,14 @@ function layoutControls(){
  $('abs-cancel').hidden=!pending&&!prepared;$('abs-cancel').disabled=busy;
 }
 function resetCalendar(text='Belum ada hasil pemeriksaan.'){
- result=null;$('abs-calendar-content').innerHTML='<div class="abs-empty">'+e(text)+'</div>';
- $('abs-updated').textContent='';$('abs-pages').hidden=true;$('abs-pages').replaceChildren();renderStats({});
+ result=null;
+ const wrap=$('abs-calendar-content');
+ wrap.removeAttribute('aria-busy');
+ wrap.innerHTML='<div class="abs-empty">'+e(text)+'</div>';
+ $('abs-updated').textContent='';renderStats({});
 }
 function clearSensitive(){
- epoch++;listRequest++;officeRequest++;clearTimeout(searchTimer);reader?.cancel();reader=null;busy=false;pending=null;prepared=null;offices=[];page=1;filter='semua';initialized=false;
+ epoch++;listRequest++;officeRequest++;clearTimeout(searchTimer);reader?.cancel();reader=null;busy=false;pending=null;prepared=null;offices=[];filter='semua';initialized=false;
  if(dialog.open)dialog.close();detail=null;
  $('abs-office').innerHTML='<option value="">Pilih office</option>';$('abs-search').value='';setFilesEmpty();resetCalendar();message();
  root.querySelectorAll('[data-abs-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.absFilter==='semua')));
@@ -115,26 +124,69 @@ function renderStats(s){
  const items=[['Karyawan',s.karyawan,''],['Terlambat masuk',s.terlambat,'late'],['LA kosong',s.kosong,'missing'],['Terlambat istirahat',s.istirahat,'break'],['Pengecekan lainnya',s.perlu_dicek,'review']];
  $('abs-stats').innerHTML=items.map(([label,n,tone])=>`<div class="abs-stat ${tone?'abs-stat-'+tone:''}"><span>${label}</span><strong>${formatNumber(n)}</strong></div>`).join('');
 }
-function tone(row){if(!row?.diperiksa)return 'unexamined';const f=row.flags||0;if(f&1)return 'late';if(f&6)return 'missing';if(f&8)return 'break';if(f&48)return 'review';return D.kindOf(row.kode)==='off'?'off':'normal';}
-function renderCalendar(){
+function statusTones(row){
+ if(!row?.diperiksa)return ['unexamined'];
+ const flags=row.flags||0,tones=[];
+ if(flags&1)tones.push('late');
+ if(flags&8)tones.push('break');
+ if(flags&6)tones.push((flags&6)===6?'missing':'one-missing');
+ if(flags&48)tones.push('review');
+ return tones.length?tones:[D.kindOf(row.kode)==='off'?'off':'normal'];
+}
+function dayStatus(row){
+ const [primary,...other]=statusTones(row);
+ if(row?.sudah_disimpan)other.push('saved');
+ return {
+  primary,
+  markers:other.length?`<span class="abs-markers" aria-hidden="true">${other.map(tone=>`<span class="abs-marker abs-${tone}"></span>`).join('')}</span>`:'',
+  saved:row?.sudah_disimpan?' is-saved':''
+ };
+}
+function dayLabel(date,row){
+ return [D.dateText(date),row?.kode||'Kode roster kosong',...D.notes(row||{diperiksa:false}),row?.sudah_disimpan?'Tersimpan':''].filter(Boolean).join(' · ');
+}
+function renderCalendar(keepScroll){
  const data=result?.data||[],s=result?.ringkasan||{};renderStats(s);
  $('abs-updated').textContent=s.terakhir?'Pemeriksaan terakhir '+dateTime(s.terakhir):'';
  $('abs-period').textContent=periodText()+' · '+formatNumber(s.diperiksa)+' hari karyawan diperiksa';
  const wrap=$('abs-calendar-content');
+ const priorTable=keepScroll?wrap.querySelector('.abs-table-scroll'):null;
+ const scrollTop=priorTable?.scrollTop??0,scrollLeft=priorTable?.scrollLeft??0;
  if(!data.length){wrap.innerHTML='<div class="abs-empty"><strong>'+e(s.karyawan?'Tidak ada hasil pada filter ini.':'Belum ada hasil pemeriksaan.')+'</strong><span>'+e(s.karyawan?'Ubah filter atau kata pencarian.':'Unggah tiga file untuk mengisi kalender.')+'</span></div>';}else{
-  const days=D.monthDays(month()),dayNames=['Min','Sen','Sel','Rab','Kam','Jum','Sab'];
-  const head=days.map(d=>`<th scope="col"${new Date(d+'T00:00:00Z').getUTCDay()===0?' class="abs-weekend"':''}><strong>${Number(d.slice(8))}</strong><small>${dayNames[new Date(d+'T00:00:00Z').getUTCDay()]}</small></th>`).join('');
-  const body=data.map((p,i)=>{const map=new Map((p.hari||[]).map(r=>[r.tgl,r]));return `<tr><th scope="row"><button type="button" class="abs-person" data-abs-person="${i}"><strong>${e(p.nama)}</strong><span>${e(p.nik)}${p.terdaftar?'':' · Belum cocok master'}${p.temuan?` <b class="abs-count">${formatNumber(p.temuan)}</b>`:''}</span></button></th>${days.map(d=>{const r=map.get(d);if(!r)return '<td><span class="abs-empty-cell">·</span></td>';const label=D.dateText(d)+', '+(r.kode||'kode kosong')+', '+D.notes(r).join(' ')+(r.sudah_disimpan?' · Tersimpan':'');return `<td><button type="button" class="abs-day abs-${tone(r)}${r.sudah_disimpan?' is-saved':''}" data-abs-person-row="${i}" data-abs-day="${e(d)}" aria-label="${e(label)}" title="${e(label)}">${e(r.kode||'—')}${r.sudah_disimpan?'<i aria-hidden="true"></i>':''}</button></td>`;}).join('')}</tr>`;}).join('');
+  const days=D.monthDays(month());
+  const head=days.map(d=>`<th scope="col"${weekday(d)===0?' class="abs-weekend"':''}><strong>${Number(d.slice(8))}</strong><small>${weekdayNames[weekday(d)]}</small></th>`).join('');
+  const body=data.map((person,index)=>{
+   const byDate=new Map((person.hari||[]).map(row=>[row.tgl,row]));
+   const cells=days.map(date=>{
+    const row=byDate.get(date);
+    if(!row)return '<td><span class="abs-day abs-unexamined" title="Belum diperiksa"><span class="abs-empty-cell">—</span></span></td>';
+    const {primary,markers,saved}=dayStatus(row),label=e(dayLabel(date,row));
+    return `<td><button type="button" class="abs-day abs-${primary}${saved}" data-abs-person-row="${index}" data-abs-day="${e(date)}" aria-label="${label}" title="${label}">${e(row.kode||'—')}${markers}</button></td>`;
+   }).join('');
+   return `<tr><th scope="row"><button type="button" class="abs-person" data-abs-person="${index}" aria-haspopup="dialog"><strong>${e(person.nama)}</strong><span>${e(person.nik)}${person.terdaftar?'':' · Belum cocok master'}${person.temuan?` <b class="abs-count">${formatNumber(person.temuan)}</b>`:''}</span></button></th>${cells}</tr>`;
+  }).join('');
   wrap.innerHTML=`<div class="abs-table-scroll" tabindex="0" aria-label="Kalender hasil dapat digulir"><table class="abs-table"><thead><tr><th scope="col"><strong>Karyawan</strong><small>Nama · NIK</small></th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+  if(priorTable){
+   const scroll=wrap.querySelector('.abs-table-scroll');
+   scroll.scrollTop=scrollTop;
+   scroll.scrollLeft=scrollLeft;
+  }
  }
- P.render($('abs-pages'),P.range(result?.jumlah,result?.halaman,20),n=>{page=n;loadCalendar();});
 }
-async function loadCalendar(){
+async function loadCalendar(keepScroll=false){
  if(!routeActive()||!selectedOffice()||!month())return;
  const seq=++listRequest,k=key,office=selectedOffice(),m=month(),f=filter,q=$('abs-search').value.trim();
+ const active=()=>seq===listRequest&&k===key&&routeActive()&&office===selectedOffice()&&m===month()&&f===filter&&q===$('abs-search').value.trim();
  $('abs-calendar-content').setAttribute('aria-busy','true');
- try{const r=await S.calendar(office,m,f,q,page);if(seq!==listRequest||k!==key||!routeActive()||office!==selectedOffice()||m!==month())return;result=r;page=r.halaman;renderCalendar();}
- catch(err){if(seq===listRequest&&k===key&&routeActive())resetCalendar(err.code==='PGRST202'?'Pasang SQL Absensi 35.8 terlebih dahulu.':err.message);}
+ try{
+  const loaded=await S.calendar(office,m,f,q);
+  if(active()){result=loaded;renderCalendar(keepScroll);}
+ }catch(err){
+  if(active())resetCalendar(
+   err.code==='PGRST202'?'Pasang SQL Absensi 35.8 terlebih dahulu.':
+   err.message==='Filter kalender tidak valid.'?'Jalankan 10_batas_finger.sql untuk memuat kalender satu halaman.':err.message
+  );
+ }
  finally{if(seq===listRequest)$('abs-calendar-content').removeAttribute('aria-busy');}
 }
 function getSettings(){return D.validateSettings({month:month(),from:$('abs-from').value,to:$('abs-to').value,batasD:D.toTime($('abs-time-d').value),batasN:D.toTime($('abs-time-n').value)});}
@@ -150,7 +202,7 @@ async function begin(){
   prepared={settings,rows:parsed.rows,office:selectedOffice(),parsed};
   const warnings=[];
   if(parsed.workDays&&!parsed.live.valid)warnings.push('Tidak ada scan Live Attendance yang cocok dan valid pada shift kerja dalam periode tersebut.');
-  if(parsed.dayShift&&!parsed.finger.valid)warnings.push('Tidak ada finger shift D yang dihitung pada atau setelah 13.00.');
+  if(parsed.dayShift&&!parsed.finger.valid)warnings.push('Tidak ada finger shift D yang dihitung pada pukul 13.00–17.00 WIT.');
   if(parsed.live.days&&parsed.live.valid){const available=new Set(parsed.live.days),workDates=[...new Set(parsed.rows.filter(r=>r.tgl>=settings.from&&r.tgl<=settings.to&&['D','N'].includes(D.kindOf(r.kode))).map(r=>r.tgl))].filter(d=>!available.has(d));if(workDates.length)warnings.push('Live Attendance tidak memuat scan yang cocok pada '+workDates.map(d=>Number(d.slice(8))).join(', ')+' '+periodText()+'.');}
   if(parsed.finger.days&&parsed.finger.valid){const available=new Set(parsed.finger.days),workDates=[...new Set(parsed.rows.filter(r=>r.tgl>=settings.from&&r.tgl<=settings.to&&D.kindOf(r.kode)==='D').map(r=>r.tgl))].filter(d=>!available.has(d));if(workDates.length)warnings.push('Finger shift D tidak memuat baris yang cocok pada tanggal '+workDates.map(d=>Number(d.slice(8))).join(', ')+'.');}
   if(warnings.length){busy=false;message(warnings.join(' ')+' Pastikan NIK, tanggal, dan file sudah benar. Anda tetap dapat mencatat hasil kosong.','warning');layoutControls();return;}
@@ -168,7 +220,7 @@ async function publish(seq=epoch){
  if(!pending||!current(seq))return;
  const job=pending;busy=true;layoutControls();
  try{await S.send(job,()=>current(seq)&&pending===job,s=>{if(current(seq))message(s);});if(!current(seq)||pending!==job)return;
-  pending=null;setFilesEmpty();filter='semua';page=1;$('abs-search').value='';root.querySelectorAll('[data-abs-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.absFilter==='semua')));
+  pending=null;setFilesEmpty();filter='semua';$('abs-search').value='';root.querySelectorAll('[data-abs-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.absFilter==='semua')));
   message('Pemeriksaan berhasil. Hasil sementara dicatat selama 7 hari. Klik nama atau kode roster untuk menyimpan.','success');await loadCalendar();
  }catch(err){if(current(seq)&&!err.stale){message(err.message+(/lebih baru|kedaluwarsa|tidak cocok|tanggal ganda/.test(err.message)?' Batalkan kiriman, lalu periksa file kembali.':' Gunakan Periksa penyimpanan untuk melanjutkan tanpa mengirim ulang bagian yang sudah diterima.'),'error');}}
  finally{if(current(seq)){busy=false;layoutControls();}}
@@ -179,28 +231,49 @@ async function downloadTemplate(kind){
  catch(err){if(current(seq)&&!err.stale)message(err.message,'error');}
  finally{if(current(seq)){reader=null;busy=false;layoutControls();}}
 }
-function detailValid(d){return !!d&&d.key===identity()&&allowed()&&(d.source==='calendar'?routeActive()&&d.office===selectedOffice():location.hash==='#karyawan'&&d.host?.isConnected&&$('employee-detail-dialog').open);}
+function detailValid(d){return !!d&&d.key===identity()&&allowed()&&(d.source==='calendar'?routeActive()&&d.office===selectedOffice()&&d.month===month():location.hash==='#karyawan'&&d.host?.isConnected&&$('employee-detail-dialog').open);}
 function openPerson(person){
- detail={source:'calendar',key,office:selectedOffice(),person};detailSeq++;renderPerson();if(!dialog.open)U.openDialog(dialog.id);
+ detail={source:'calendar',key,office:selectedOffice(),month:month(),person};detailSeq++;renderPerson();if(!dialog.open)U.openDialog(dialog.id);
 }
-function renderPerson(){
+function renderPerson(focusDate){
  if(!detailValid(detail))return;
- const p=detail.person,rows=p.hari.filter(r=>r.diperiksa&&r.flags);
+ const p=detail.person,dates=D.monthDays(detail.month),byDate=new Map((p.hari||[]).map(r=>[r.tgl,r]));
+ const headings=weekdayNames.slice(1).concat(weekdayNames[0]).map(name=>`<span class="abs-weekday">${name}</span>`).join('');
+ const spacers='<span class="abs-month-spacer" aria-hidden="true"></span>'.repeat((weekday(dates[0])+6)%7);
+ const cells=dates.map(date=>{
+  const row=byDate.get(date),{primary,markers,saved}=dayStatus(row),label=e(dayLabel(date,row));
+  const style=`class="abs-month-day abs-${primary}${saved}" aria-label="${label}" title="${label}"`;
+  const content=`<span class="abs-month-date">${Number(date.slice(8))}</span><strong class="abs-month-code">${e(row?.kode||'—')}</strong>${markers}`;
+  return row?`<button type="button" ${style} data-abs-month-day="${e(date)}">${content}</button>`:
+   `<div role="img" ${style}>${content}</div>`;
+ }).join('');
  $('abs-detail-title').textContent=p.nama;$('abs-detail-subtitle').textContent=p.nik+' · '+periodText();
  $('abs-detail-back').hidden=true;$('abs-detail-save').hidden=true;
- $('abs-detail-body').innerHTML=rows.length?`<div class="abs-person-summary">${rows.length} hari dengan temuan. Pilih tanggal untuk melihat rincian.</div><ul class="abs-findings">${rows.map(r=>`<li><button type="button" data-abs-finding="${e(r.tgl)}"><span class="abs-day abs-${tone(r)}">${e(r.kode)}</span><span><strong>${e(D.dateText(r.tgl))}</strong><small>${e(D.notes(r).join(' '))}</small></span><span aria-hidden="true">›</span></button></li>`).join('')}</ul>`:'<div class="abs-empty">Tidak ada temuan pada periode ini. Klik kode roster di kalender untuk menyimpan hasil harian.</div>';
+ $('abs-detail-body').innerHTML=`<div class="abs-month-calendar"><div class="abs-month-grid">${headings}${spacers}${cells}</div><div class="abs-legend abs-month-legend">${legend()}</div></div>`;
+ if(focusDate)[...dialog.querySelectorAll('[data-abs-month-day]')].find(b=>b.dataset.absMonthDay===focusDate)?.focus();
 }
 function openDay(person,row,source='calendar',options={}){
- detail={source,key:identity(),office:options.office||selectedOffice(),person,row,back:!!options.back,host:options.host,onSave:options.onSave};detailSeq++;renderDay();if(!dialog.open)U.openDialog(dialog.id);
+ detail={source,key:identity(),office:options.office||selectedOffice(),month:month(),person,row,back:!!options.back,host:options.host,onSave:options.onSave};detailSeq++;renderDay();
+ if(!dialog.open)U.openDialog(dialog.id);else if(options.back)$('abs-detail-back').focus();
+}
+function noteTones(flags){
+ const tones=[];
+ if(flags&32)tones.push('review');
+ if(flags&1)tones.push('late');
+ if(flags&6)tones.push((flags&6)===6?'missing':'one-missing');
+ if(flags&8)tones.push('break');
+ if(flags&16)tones.push('review');
+ return tones;
 }
 function renderDay(){
  const d=detail;if(!detailValid(d)||!d.row)return;
  const r=d.row,typ=D.kindOf(r.kode),saved=r.simpan||r.sudah_disimpan;
  $('abs-detail-title').textContent=d.person.nama;$('abs-detail-subtitle').textContent=d.person.nik+' · '+D.dateText(r.tgl);
  const showTimes=r.diperiksa&&['D','N'].includes(typ);
+ const tones=noteTones(r.flags||0);
  $('abs-detail-body').innerHTML=`<div class="abs-detail-head"><div><span class="abs-meta">Kode roster</span><strong class="abs-code">${e(r.kode||'—')}</strong></div><span class="abs-pill ${saved?'abs-pill-saved':''}">${saved?(r.beda?'Catatan lama tersimpan':'Tersimpan'):r.diperiksa?'Sementara':'Belum diperiksa'}</span></div>
- ${showTimes?`<dl class="abs-detail-times"><div><dt>Live masuk</dt><dd>${D.timeText(r.masuk,true)}</dd><small>Batas ${D.timeText(r.batas_masuk)}</small></div><div><dt>Live pulang</dt><dd>${D.timeText(r.pulang,true)}</dd><small>Scan terakhir</small></div><div><dt>Finger istirahat</dt><dd>${typ==='D'?D.timeText(r.finger,true):'—'}</dd><small>${typ==='D'?'13.00–13.30 WIT':'Khusus shift D'}</small></div></dl>`:''}
- <div class="abs-detail-notes"><h3>Hasil pemeriksaan</h3><ul>${D.notes(r).map(s=>`<li class="abs-note-${tone(r)}">${e(s)}</li>`).join('')}</ul></div>
+ ${showTimes?`<dl class="abs-detail-times"><div><dt>Live masuk</dt><dd>${D.timeText(r.masuk,true)}</dd><small>Batas ${D.timeText(r.batas_masuk)}</small></div><div><dt>Live pulang</dt><dd>${D.timeText(r.pulang,true)}</dd><small>Scan terakhir</small></div><div><dt>Finger istirahat</dt><dd>${typ==='D'?D.timeText(r.finger,true):'—'}</dd><small>${typ==='D'?'13.00–13.30 tepat waktu':'Khusus shift D'}</small></div></dl>`:''}
+ <div class="abs-detail-notes"><h3>Hasil pemeriksaan</h3><ul>${D.notes(r).map((s,i)=>`<li class="abs-note-${tones[i]||'default'}">${e(s)}</li>`).join('')}</ul></div>
  <div class="abs-retention">${r.beda?'Hasil terbaru berbeda dari catatan tersimpan. Riwayat tersimpan tetap utuh.':r.simpan?'Disimpan pada '+e(dateTime(r.disimpan_pada))+'.':saved?'Catatan ini sudah disimpan di Riwayat Absensi.':r.diperiksa?'Kedaluwarsa '+e(dateTime(r.habis_pada))+'. Pilih Simpan agar catatan tetap ada di Data Karyawan.':'Tanggal ini belum termasuk pemeriksaan.'}</div><p id="abs-save-message" class="abs-notice" hidden role="status"></p>`;
  $('abs-detail-back').hidden=!d.back;$('abs-detail-save').hidden=saved||!r.diperiksa;$('abs-detail-save').disabled=false;
 }
@@ -209,7 +282,7 @@ async function saveDetail(){
  b.disabled=true;b.textContent='Menyimpan…';
  try{
   const r=await S.save(d.office,d.person.nik,d.row);if(r?.status!=='tersimpan')throw new Error('Status penyimpanan belum dapat dipastikan.');if(seq!==detailSeq||!detailValid(d)||!dialog.open)return;
-  d.row.sudah_disimpan=true;d.row.beda=r.sumber_id!==d.row.sumber_id;renderDay();U.showToast(d.row.beda?'Catatan sebelumnya sudah tersimpan.':'Riwayat absensi disimpan.');d.onSave?.();if(routeActive())loadCalendar();
+  d.row.sudah_disimpan=true;d.row.beda=r.sumber_id!==d.row.sumber_id;renderDay();U.showToast(d.row.beda?'Catatan sebelumnya sudah tersimpan.':'Riwayat absensi disimpan.');d.onSave?.();if(routeActive())loadCalendar(true);
  }catch(err){if(seq===detailSeq&&detailValid(d)&&dialog.open){const n=$('abs-save-message');n.textContent=err.message;n.dataset.tone='error';n.hidden=false;}}
  finally{if(seq===detailSeq){b.disabled=false;b.textContent='Simpan';}}
 }
@@ -237,7 +310,7 @@ function mountHistory(host,person){
 root.addEventListener('click',event=>{
  const b=event.target.closest('button');if(!b||b.disabled||!routeActive())return;
  if(b.hasAttribute('data-abs-template'))downloadTemplate(b.dataset.absTemplate);
- else if(b.hasAttribute('data-abs-filter')){filter=b.dataset.absFilter;page=1;root.querySelectorAll('[data-abs-filter]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));loadCalendar();}
+ else if(b.hasAttribute('data-abs-filter')){filter=b.dataset.absFilter;root.querySelectorAll('[data-abs-filter]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));loadCalendar();}
  else if(b.hasAttribute('data-abs-person')){const p=result?.data?.[Number(b.dataset.absPerson)];if(p)openPerson(p);}
  else if(b.hasAttribute('data-abs-day')){const p=result?.data?.[Number(b.dataset.absPersonRow)],r=p?.hari?.find(x=>x.tgl===b.dataset.absDay);if(p&&r)openDay(p,r);}
  else if(b.id==='abs-toggle-upload'){const body=$('abs-import-body');body.hidden=!body.hidden;b.innerHTML=(body.hidden?'Tampilkan':'Ringkas')+' '+icon('chevron-down');b.setAttribute('aria-expanded',String(!body.hidden));}
@@ -245,10 +318,22 @@ root.addEventListener('click',event=>{
  else if(b.id==='abs-cancel'){if(pending&&!g.confirm('Hentikan kiriman ini? Bagian yang belum terbit akan dibersihkan otomatis. Jika server sudah menerbitkan, hasilnya tetap ada.'))return;pending=null;prepared=null;setFilesEmpty();message('Kiriman dibatalkan.');layoutControls();loadCalendar();}
 });
 for(const [k] of fileKinds)$('abs-file-'+k).addEventListener('change',event=>{$('abs-filename-'+k).textContent=event.target.files?.[0]?.name||'Pilih file .xlsx / .csv';layoutControls();});
-$('abs-office').addEventListener('change',()=>{if(!busy&&!pending){page=1;setFilesEmpty();message();resetCalendar();layoutControls();loadCalendar();}});
-$('abs-month').addEventListener('change',()=>{if(!busy&&!pending){try{dates(true);page=1;resetCalendar();message();loadCalendar();}catch(err){message(err.message,'error');}}});
-$('abs-search').addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{page=1;loadCalendar();},300);});
-dialog.addEventListener('click',event=>{const b=event.target.closest('button');if(!b)return;if(b.hasAttribute('data-abs-close'))dialog.close();else if(b.id==='abs-detail-back'&&detailValid(detail)){delete detail.row;detailSeq++;renderPerson();}else if(b.id==='abs-detail-save')saveDetail();else if(b.hasAttribute('data-abs-finding')&&detailValid(detail)){const r=detail.person.hari.find(x=>x.tgl===b.dataset.absFinding);if(r)openDay(detail.person,r,'calendar',{back:true});}});
+$('abs-office').addEventListener('change',()=>{if(!busy&&!pending){setFilesEmpty();message();resetCalendar();layoutControls();loadCalendar();}});
+$('abs-month').addEventListener('change',()=>{if(!busy&&!pending){try{dates(true);resetCalendar();message();loadCalendar();}catch(err){message(err.message,'error');}}});
+$('abs-search').addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>loadCalendar(),300);});
+dialog.addEventListener('click',event=>{
+ const b=event.target.closest('button');if(!b)return;
+ if(b.hasAttribute('data-abs-close'))dialog.close();
+ else if(b.id==='abs-detail-save')saveDetail();
+ else if(detailValid(detail)){
+  if(b.id==='abs-detail-back'){
+   const date=detail.row?.tgl;delete detail.row;detailSeq++;renderPerson(date);
+  }else if(b.hasAttribute('data-abs-month-day')){
+   const row=detail.person.hari.find(x=>x.tgl===b.dataset.absMonthDay);
+   if(row)openDay(detail.person,row,'calendar',{back:true});
+  }
+ }
+});
 dialog.addEventListener('close',()=>{detail=null;detailSeq++;$('abs-detail-save').textContent='Simpan';});
 document.addEventListener('akses:berubah',sync);g.addEventListener('hashchange',handleRoute);A.ready.then(sync).catch(()=>{});
 g.AbsensiUI=Object.freeze({mountHistory});
