@@ -49,7 +49,7 @@
       host.innerHTML = `<div class="employee-list"><div class="employee-list-head" aria-hidden="true"><span>Nama karyawan</span><span>NIK</span><span>Jabatan</span><span>Status</span></div><ul aria-label="Daftar karyawan">${results.map(person => `<li class="employee-list-row"><div class="employee-list-person">${avatar(person, true)}${employeeName(person)}</div><span class="employee-list-nik"><span class="employee-list-nik-label">NIK </span>${e(person.nik)}</span><span class="employee-list-job">${e(person.jabatan || '—')}</span><span class="employee-list-status">${status(person)}</span></li>`).join('')}</ul></div>`;
       return;
     }
-    host.innerHTML = `<ul class="employee-grid" aria-label="Daftar karyawan">${results.map(person => `<li class="employee-card"><div class="employee-card-head">${avatar(person, true)}<div><h2>${employeeName(person)}</h2><p class="employee-card-job">${e(person.jabatan || '—')}</p><span class="employee-nik">NIK ${e(person.nik)}</span></div></div>${status(person)}</li>`).join('')}</ul>`;
+    host.innerHTML = `<ul class="employee-grid" aria-label="Daftar karyawan">${results.map(person => `<li class="employee-card"><div class="employee-card-head">${avatar(person, true)}<div><h2>${employeeName(person)}</h2><span class="employee-nik">NIK ${e(person.nik)}</span></div></div><dl><dt>Jabatan</dt><dd>${e(person.jabatan || '—')}</dd><dt>Golongan</dt><dd>${e(person.golongan || '—')}</dd><dt>No. HP</dt><dd>${e(person.noHp || '—')}</dd><dt>Kamar mess</dt><dd>${e(person.kamarMess || '—')}</dd></dl></li>`).join('')}</ul>`;
   }
   async function refresh() {
     if (location.hash !== '#karyawan') return;

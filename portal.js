@@ -128,6 +128,14 @@
     if (statuses.includes(previous)) filter.value = previous;
   }
   $('move-status').insertAdjacentHTML('beforeend', D.STATUS.map(s => `<option>${e(s)}</option>`).join(''));
+  const summaryToggle = $('document-stats-toggle');
+  function syncDocumentStats() {
+    $('document-stats').hidden = tab === 'skc' || summaryToggle.getAttribute('aria-expanded') !== 'true';
+  }
+  summaryToggle.addEventListener('click', () => {
+    summaryToggle.setAttribute('aria-expanded', String(summaryToggle.getAttribute('aria-expanded') !== 'true'));
+    syncDocumentStats();
+  });
   function selectTab(next) {
     if(next!==tab&&window.TrackingSheetUI?.leave()===false)return;
     tab = next; documentPage = 1;listRequest++;documents=[];snapshot={...snapshot,total:0};
@@ -138,7 +146,8 @@
     const skc = tab === 'skc';
     $('download-active-pdf').hidden = tab !== 'active';
     $('download-pdf-status').hidden = true;
-    ['document-filters','document-results','document-footer','document-stats','tracking-add-document','tracking-input-options'].forEach(id => { $(id).hidden = skc; });
+    ['document-filters','document-results','document-footer','tracking-heading-controls'].forEach(id => { $(id).hidden = skc; });
+    syncDocumentStats();
     $('skc-panel').hidden = !skc; $('tracking-skc-actions').hidden = !skc;
     $('tracking-description').textContent = skc ? 'Catat pengambilan surat keterangan cuti karyawan.' : 'Pantau posisi dokumen dan setiap perpindahannya.';
     $('tracking-list-caption').textContent = skc ? 'Surat keterangan cuti' : 'Daftar dokumen';

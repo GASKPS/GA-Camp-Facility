@@ -1,6 +1,6 @@
 /* Local worker: the original files never go to Supabase. */
 'use strict';
-importScripts('vendor/xlsx.full.min.js','absensi-domain.js?v=35.8.1');
+importScripts('vendor/xlsx.full.min.js','absensi-domain.js?v=35.8.4');
 let running=false;
 self.onmessage=async e=>{
  if(running)return;
@@ -11,7 +11,11 @@ self.onmessage=async e=>{
    const bytes=self.XLSX.write(wb,{bookType:'xlsx',type:'array'});
    self.postMessage({type:'result',result:bytes},[bytes]);return;
   }
-  const result=await self.AbsensiDomain.inspect(e.data.files,e.data.settings,self.XLSX,message=>self.postMessage({type:'progress',message}));
+  const {action,files,settings,previous}=e.data;
+  const progress=message=>self.postMessage({type:'progress',message});
+  const result=action==='period'
+   ?await self.AbsensiDomain.inspectPeriod(files,settings,previous,self.XLSX,progress)
+   :await self.AbsensiDomain.inspect(files,settings,self.XLSX,progress);
   self.postMessage({type:'result',result});
  }catch(err){self.postMessage({type:'error',message:err.message||'File belum dapat diproses.'});}
  finally{running=false;}

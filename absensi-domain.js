@@ -1,7 +1,7 @@
 /* Portal GA 35.8: roster and scan processing. No network or storage here. */
 (function(g){
 'use strict';
-const maxCells=50000, maxRows=1048576, maxBytes=40*1024*1024, maxExpanded=360*1024*1024;
+const maxCells=50000, maxRows=1048576, maxBytes=40*1024*1024, maxExpanded=360*1024*1024, maxPeriodScans=250000;
 const cfg=Object.freeze({day:7*3600+60,night:13*3600,breakStart:13*3600,breakEnd:13*3600+30*60,breakLast:17*3600});
 const isBreakScan=t=>t!=null&&t>=cfg.breakStart&&t<=cfg.breakLast;
 const monthNames=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
@@ -97,9 +97,11 @@ function flags(row,batasD=cfg.day,batasN=cfg.night){
  if(type==='unknown')return 32;if(type==='off'||!type)return 0;
  const limit=row.batas_masuk??(type==='D'?batasD:batasN);
  let n=0;
- if(row.masuk==null)n|=2;else if(row.masuk>limit)n|=1;
- if(row.pulang==null)n|=4;
- if(type==='D'){
+ if(row.live_covered!==false){
+  if(row.masuk==null)n|=2;else if(row.masuk>limit)n|=1;
+  if(row.pulang==null)n|=4;
+ }
+ if(type==='D'&&row.finger_covered!==false){
   if(!isBreakScan(row.finger))n|=16;
   else if(row.finger>cfg.breakEnd)n|=8;
  }
@@ -117,6 +119,9 @@ function notes(r){
  else if(f&4)out.push('Live Attendance pulang kosong.');
  if(f&8)out.push('Terlambat kembali istirahat '+duration(r.finger-cfg.breakEnd)+'.');
  if(f&16)out.push('Tidak ada finger istirahat yang dihitung dalam rentang 13.00 sampai 17.00 WIT.');
+ const type=kindOf(r.kode);
+ if((type==='D'||type==='N')&&r.live_covered===false)out.push('Tanggal ini belum tercakup di Live Attendance.');
+ if(type==='D'&&r.finger_covered===false)out.push('Tanggal ini belum tercakup di Finger istirahat.');
  return out.length?out:['Tidak ada temuan pada data yang diperiksa.'];
 }
 function validateSettings(s){
@@ -275,8 +280,19 @@ function parseRoster(book,XLSX,settings){
  }
  if(!data.size||![...data.values()].some(x=>x.kode))throw new Error('Roster tidak berisi kode untuk bulan yang dipilih.');
  for(const row of data.values())row.nama=people.get(row.nik)||row.nik;
- const machineMap=(preferred,fallback,label)=>{const out=new Map();for(const nik of people.keys()){const id=preferred.get(nik)||fallback.get(nik)||nik;if(out.has(id)&&out.get(id)!==nik)throw new Error('Roster: '+label+' dipakai oleh lebih dari satu NIK. Periksa ID mesin sebelum melanjutkan.');out.set(id,nik);}return out;};
- return {data,people,liveMap:machineMap(liveIds,fingerIds,'ID Live Attendance'),fingerMap:machineMap(fingerIds,liveIds,'ID Finger')};
+ return {data,people,liveIds,fingerIds,...machineMaps(people,liveIds,fingerIds)};
+}
+function machineMaps(people,liveIds,fingerIds){
+ const index=(preferred,fallback,label)=>{
+  const out=new Map();
+  for(const nik of people.keys()){
+   const id=preferred.get(nik)||fallback.get(nik)||nik;
+   if(out.has(id))throw new Error('Roster: '+label+' dipakai oleh lebih dari satu NIK. Periksa ID mesin sebelum melanjutkan.');
+   out.set(id,nik);
+  }
+  return out;
+ };
+ return {liveMap:index(liveIds,fingerIds,'ID Live Attendance'),fingerMap:index(fingerIds,liveIds,'ID Finger')};
 }
 const direction=v=>{
  const s=normalize(v);
@@ -284,7 +300,7 @@ const direction=v=>{
  if(['out','o','pulang','checkout','clockout','timeout','exit'].includes(s))return 'pulang';
  return '';
 };
-function readScan(book,XLSX,settings,roster,type){
+function readScan(book,XLSX,settings,roster,type,receive,observeDate){
  const isLive=type==='Live Attendance';let matched=0,valid=0;
  const days=new Set(),machineIds=isLive?roster.liveMap:roster.fingerMap;
  for(const {name,ws,end,map:m,date1904} of headers(book,XLSX,type,settings.month)){
@@ -295,14 +311,23 @@ function readScan(book,XLSX,settings,roster,type){
    // Match the roster before reading dates or times in company-wide exports.
    const apparent=idText(raw);
    const nik=directNik?(roster.people.has(apparent)?apparent:null):machineIds.get(apparent);
-   if(!nik)continue;
+   if(!nik){
+    if(observeDate){
+     // A foreign scan can establish a date in the export without retaining its identity or time.
+     const dateCell=cell(ws,r,m.date>=0?m.date:m.dt);
+     const d=dateCell?.f==null&&dateCell?.t!=='e'?toDate(dateCell?.v,date1904):null;
+     if(d&&d>=settings.from&&d<=settings.to)observeDate(d);
+    }
+    continue;
+   }
    try{
     nikValue(raw);const dateCell=cell(ws,r,m.date>=0?m.date:m.dt);
     const d=toDate(value(dateCell),date1904);
     if(!d)throw new Error('Tanggal scan tidak valid.');
     if(d<settings.from||d>settings.to)continue;
-    const row=roster.data.get(nik+'\u001f'+d),shift=kindOf(row?.kode);
-    if(!row||(shift!=='D'&&(isLive?shift!=='N':true)))continue;
+    observeDate?.(d);
+    const row=roster.data?.get(nik+'\u001f'+d),shift=kindOf(row?.kode);
+    if(!receive&&(!row||(shift!=='D'&&(isLive?shift!=='N':true))))continue;
     matched++;days.add(d);
     const time=(c,label)=>{
      const v=value(c);if(v===null||String(v).trim()==='')return null;
@@ -313,7 +338,8 @@ function readScan(book,XLSX,settings,roster,type){
      if(t===null)return;
      if(k==='finger'&&!isBreakScan(t))return;
      valid++;
-     row[k]=row[k]===null?t:k==='pulang'?Math.max(row[k],t):Math.min(row[k],t);
+     if(receive)receive(k,nik,d,t);
+     else row[k]=row[k]===null?t:k==='pulang'?Math.max(row[k],t):Math.min(row[k],t);
     };
     if(isLive&&m.masuk!==undefined){
      add('masuk',time(cell(ws,r,m.masuk),'Jam masuk'));add('pulang',time(cell(ws,r,m.pulang),'Jam pulang'));
@@ -342,6 +368,122 @@ async function inspect(files,s,XLSX,progress=()=>{}){
  const work=rows.filter(r=>r.tgl>=s.from&&r.tgl<=s.to&&['D','N'].includes(kindOf(r.kode)));
  return {rows,people:roster.people.size,workDays:work.length,dayShift:work.filter(r=>kindOf(r.kode)==='D').length,live,finger};
 }
+const periodSources={live:'Live Attendance',finger:'Finger istirahat'};
+const rowKey=(nik,date)=>nik+'\u001f'+date;
+const scanKey=scan=>rowKey(scan.nik,scan.tgl)+'\u001f'+(scan.arah||'')+'\u001f'+scan.waktu;
+const byNikDate=(a,b)=>a.nik.localeCompare(b.nik,'id')||a.tgl.localeCompare(b.tgl);
+
+function evaluatePeriod(period){
+ const days=monthDays(period.month),liveDays=new Set(period.coverage.live),fingerDays=new Set(period.coverage.finger);
+ const rows=period.roster.rows.map(roster=>{
+  const type=kindOf(roster.kode),live=liveDays.has(roster.tgl),finger=fingerDays.has(roster.tgl);
+  const live_covered=(type==='D'||type==='N')&&live,finger_covered=type==='D'&&finger;
+  const diperiksa=!!type&&(type==='N'?live:live||finger);
+  const batas_masuk=type==='D'?period.settings.batasD:type==='N'?period.settings.batasN:null;
+  return {...roster,masuk:null,pulang:null,finger:null,live_covered,finger_covered,diperiksa,batas_masuk,flags:0};
+ });
+ const byKey=new Map(rows.map(row=>[rowKey(row.nik,row.tgl),row]));
+ for(const scan of period.scans.live){
+  const row=byKey.get(rowKey(scan.nik,scan.tgl));
+  if(!row?.live_covered)continue;
+  if(scan.arah==='masuk'&&(row.masuk===null||scan.waktu<row.masuk))row.masuk=scan.waktu;
+  if(scan.arah==='pulang'&&(row.pulang===null||scan.waktu>row.pulang))row.pulang=scan.waktu;
+ }
+ for(const scan of period.scans.finger){
+  const row=byKey.get(rowKey(scan.nik,scan.tgl));
+  if(row?.finger_covered&&isBreakScan(scan.waktu)&&(row.finger===null||scan.waktu<row.finger))row.finger=scan.waktu;
+ }
+ for(const row of rows)row.flags=flags(row,period.settings.batasD,period.settings.batasN);
+ return {rows,days};
+}
+
+function briefingEligible(period,date){
+ return (period?.roster?.rows||[]).filter(row=>row.tgl===date&&kindOf(row.kode)==='D').map(({nik,nama,kode})=>({nik,nama,kode}));
+}
+
+function restrictBriefing(briefing,roster){
+ const dates=new Map(Object.keys(briefing).map(date=>[date,new Set()]));
+ for(const row of roster.rows)if(kindOf(row.kode)==='D')dates.get(row.tgl)?.add(row.nik);
+ const retained={};
+ for(const [date,eligible] of dates){
+  if(!eligible.size)continue;
+  const entry=briefing[date];
+  retained[date]={
+   absent:entry.absent.filter(nik=>eligible.has(nik)),
+   notes:Object.fromEntries(Object.entries(entry.notes).filter(([nik])=>eligible.has(nik)))
+  };
+ }
+ return retained;
+}
+
+function packPeriodRoster(parsed){
+ const rows=[...parsed.data.values()].map(({nik,nama,tgl,kode})=>({nik,nama,tgl,kode})).sort(byNikDate);
+ const people=[...parsed.people].map(([nik,nama])=>({nik,nama:nama||nik,liveId:parsed.liveIds.get(nik)||null,fingerId:parsed.fingerIds.get(nik)||null}));
+ people.sort((a,b)=>a.nik.localeCompare(b.nik,'id'));
+ return {rows,people};
+}
+
+function periodRange(settings,source,days,now){
+ const range=settings.coverage?.[source];
+ if(!range?.from&&!range?.to)return null;
+ if(!days.includes(range.from)||!days.includes(range.to)||range.from>range.to||range.to>now){
+  throw new Error(periodSources[source]+': pilih tanggal awal dan akhir cakupan dalam bulan roster sampai hari ini (WIT).');
+ }
+ return range;
+}
+
+async function inspectPeriod(files,settings,previous,XLSX,progress=()=>{}){
+ const {month}=settings,days=monthDays(month),now=today();
+ if(previous&&(previous.version!==1||previous.month!==month))throw new Error('Data tersimpan tidak sesuai dengan bulan roster yang dipilih.');
+ const batasD=settings.batasD??previous?.settings?.batasD??cfg.day,batasN=settings.batasN??previous?.settings?.batasN??cfg.night;
+ if([batasD,batasN].some(value=>!Number.isInteger(value)||value<0||value>=86400))throw new Error('Isi batas jam masuk shift D dan N.');
+ let roster=previous?.roster||{rows:[],people:[]};
+ if(files?.roster){
+  progress('Membaca roster bulanan…');
+  roster=packPeriodRoster(parseRoster(await readFile(files.roster,XLSX),XLSX,{month}));
+ }
+ const people=new Map(roster.people.map(entry=>[entry.nik,entry.nama]));
+ if((files?.live||files?.finger)&&!people.size)throw new Error('Unggah roster bulanan sebelum mengimpor scan.');
+ const liveIds=new Map(roster.people.map(entry=>[entry.nik,entry.liveId]));
+ const fingerIds=new Map(roster.people.map(entry=>[entry.nik,entry.fingerId]));
+ const matchRoster={people,...machineMaps(people,liveIds,fingerIds)};
+ const priorBriefing=previous?.briefing||{},briefing=files?.roster?restrictBriefing(priorBriefing,roster):priorBriefing;
+ const period={version:1,month,roster,settings:{batasD,batasN},coverage:{},scans:{},briefing};
+ const stats={live:null,finger:null},scans={};
+ for(const source of Object.keys(periodSources)){
+  const sourceDays=new Set(previous?.coverage[source]||[]);
+  period.coverage[source]=sourceDays;
+  scans[source]=new Map((previous?.scans[source]||[]).filter(scan=>people.has(scan.nik)&&sourceDays.has(scan.tgl)).map(scan=>[scanKey(scan),scan]));
+ }
+ let scanCount=scans.live.size+scans.finger.size;
+ for(const [source,label] of Object.entries(periodSources)){
+  if(files?.[source]){
+   const range=periodRange(settings,source,days,now);
+   const scanThrough=days.at(-1)<now?days.at(-1):now;
+   if(scanThrough<days[0])throw new Error(label+': bulan roster belum dimulai (WIT).');
+   progress('Mencocokkan '+label+'…');
+   let added=0,duplicates=0;
+   const observedDays=new Set();
+   const receive=(direction,nik,tgl,waktu)=>{
+    const scan=source==='live'?{nik,tgl,arah:direction,waktu}:{nik,tgl,waktu};
+    const key=scanKey(scan);
+    if(scans[source].has(key)){duplicates++;return;}
+    if(scanCount>=maxPeriodScans)throw new Error('Data scan bulanan melebihi 250.000 catatan unik.');
+    scans[source].set(key,scan);scanCount++;added++;
+   };
+   const book=await readFile(files[source],XLSX);
+   const info=readScan(book,XLSX,{month,from:days[0],to:scanThrough},matchRoster,label,receive,date=>observedDays.add(date));
+   if(!range&&!observedDays.size)throw new Error(label+': tidak ada tanggal untuk bulan ini di file. Isi cakupan awal dan akhir untuk mencatat tanggal tanpa scan.');
+   stats[source]={...info,added,duplicates,observedDays:[...observedDays].sort()};
+   for(const date of observedDays)period.coverage[source].add(date);
+   if(range)for(const date of days)if(date>=range.from&&date<=range.to)period.coverage[source].add(date);
+  }
+  period.coverage[source]=[...period.coverage[source]].sort();
+  period.scans[source]=[...scans[source].values()].sort((a,b)=>byNikDate(a,b)||a.waktu-b.waktu||(a.arah||'').localeCompare(b.arah||''));
+ }
+ return {period,...evaluatePeriod(period),stats};
+}
+
 function template(type,month,XLSX){
  const days=monthDays(month).map(x=>Number(x.slice(8)));
  const data=type==='roster'?[['NIK','Nama','ID Live Attendance (opsional)','ID Finger (opsional)',...days]]:type==='live'?[['Employee No.','Date','Time','In/Out']]:[['Employee No.','Date','Time']];
@@ -350,5 +492,5 @@ function template(type,month,XLSX){
  XLSX.utils.book_append_sheet(wb,ws,type==='roster'?'Roster':type==='live'?'Live Attendance':'Finger Istirahat');
  return wb;
 }
-g.AbsensiDomain=Object.freeze({cfg,maxCells,monthDays,monthNames,today,toDate,toTime,timeText,dateText,duration,kindOf,flags,notes,validateSettings,parseRoster,readScan,inspect,template});
+g.AbsensiDomain=Object.freeze({cfg,maxCells,monthDays,monthNames,today,toDate,toTime,timeText,dateText,duration,kindOf,flags,notes,validateSettings,parseRoster,readScan,inspect,inspectPeriod,evaluatePeriod,briefingEligible,template});
 })(typeof self!=='undefined'?self:globalThis);

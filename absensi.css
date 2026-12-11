@@ -257,3 +257,63 @@ html[data-theme="dark"] body[data-area="portal"] .abs-month-day :is(.abs-month-d
   .abs-marker { border: 1px solid CanvasText; }
   :is(.abs-day,.abs-month-day).is-saved { border-bottom: 2px solid Highlight; }
 }
+
+/* Compact period controls and briefing entry. */
+.abs-import{margin-bottom:12px}
+.abs-import-head{justify-content:flex-start;flex-wrap:wrap;padding-block:12px}
+.abs-import-head:not(:has(button[aria-expanded="true"])){border-bottom:0}
+.abs-import-head h2{margin-right:4px}
+.abs-period-fields{display:flex;gap:10px;flex:1;min-width:0}
+.abs-period-fields label{display:flex;align-items:center;gap:7px;min-width:0}
+.abs-period-fields label>span,.abs-file-range label>span{color:var(--muted);font-size:12px;white-space:nowrap}
+.abs-period-fields select,.abs-period-fields input,.abs-file-range input{
+  min-width:0;min-height:36px;padding:6px 8px;border:1px solid var(--line-strong);border-radius:6px;background:var(--surface);color:var(--text);font:inherit;font-size:13px;
+}
+.abs-period-fields select{max-width:220px}
+.abs-import-head>.button{margin-left:auto}
+.abs-import #abs-import-body{padding-top:14px}
+.abs-file-range{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.abs-file-range label{display:grid;gap:3px;min-width:0}
+.abs-file-range input{width:100%}
+.abs-import #abs-progress:not([hidden]){margin:0 16px 12px}
+.abs-calendar-head{padding-block:12px}
+.abs-calendar-actions{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+.abs-import-head .button,.abs-calendar-actions .button{width:auto;min-height:36px;font-size:12px;padding:6px 10px}
+.abs-toggle svg{width:15px;height:15px;flex:none}
+.abs-toggle[aria-expanded="true"] svg:last-child{transform:rotate(180deg)}
+.abs-stats{grid-template-columns:repeat(6,minmax(0,1fr))}
+#absensi-page [hidden],.abs-briefing-dialog [hidden]{display:none!important}
+.abs-day-code{display:inline-flex;align-items:center;justify-content:center;gap:2px;max-width:100%}
+.abs-briefing-mark{
+  display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:12px;height:12px;border:1px solid currentColor;border-radius:3px;font-size:9px;font-weight:700;line-height:1;
+}
+.abs-briefing-dialog{width:460px;max-width:calc(100vw - 24px);color:var(--text);background:var(--surface)}
+.abs-briefing-dialog .form-body{display:grid;gap:10px}
+.abs-briefing-dialog .abs-meta,.abs-briefing-dialog .abs-notice{margin:0}
+.abs-briefing-dialog .dialog-heading .abs-meta{margin-top:4px}
+.abs-briefing-matches,.abs-briefing-selected{display:grid;gap:5px}
+.abs-briefing-matches:empty,.abs-briefing-selected:empty{display:none}
+.abs-briefing-matches>button{
+  width:100%;text-align:left;display:flex;gap:7px;justify-content:space-between;padding:8px 10px;background:var(--surface-2);color:var(--text);border:1px solid var(--line);border-radius:5px;font:inherit;font-size:12px;cursor:pointer;
+}
+.abs-briefing-matches>button:hover,.abs-briefing-matches>button:focus-visible{background:var(--accent-soft)}
+.abs-briefing-matches span{color:var(--muted);white-space:nowrap}
+.abs-briefing-person{padding:6px 8px;border:1px solid var(--line);border-radius:6px}
+.abs-briefing-person>div{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px}
+.abs-briefing-person .abs-link{padding:4px}
+.abs-briefing-person>input{min-height:34px}
+@media(max-width:900px){
+ .abs-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .abs-stat{border-bottom:1px solid var(--line)}
+}
+@media(max-width:650px){
+ .abs-import-head h2{flex:1 1 50%}
+ .abs-period-fields{order:1;flex:1 1 100%;gap:8px}
+ .abs-period-fields label{flex:1;display:grid;gap:3px}
+ .abs-period-fields input,.abs-period-fields select{max-width:none;width:100%;font-size:16px}
+ .abs-file-range input{font-size:16px}
+ .abs-calendar-actions{gap:5px}
+ .abs-calendar-actions .button{padding-inline:7px}
+ .abs-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .abs-stat:last-child{grid-column:auto}
+}
