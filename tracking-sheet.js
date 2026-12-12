@@ -39,7 +39,7 @@
   bulkDate.dispatchEvent(new Event('input',{bubbles:true}));
  }
  function renderRow(doc,index){
-  const row=values(doc);return `<tr id="ts-row-${e(doc.id)}"><th scope="row" class="ts-no"><label class="ts-row-choice"><span>${pageState.start+index+1}</span><input type="checkbox" data-ts-select data-doc="${e(doc.id)}" data-guard-ignore aria-label="Pilih ${e(doc.kode||doc.namaDokumen)}"></label></th><td class="ts-document"><button type="button" class="ts-document-name" data-document="${e(doc.id)}">${e(doc.namaDokumen)}</button><span class="ts-code">${e(doc.kode)}${doc.nomorDokumen?' · '+e(doc.nomorDokumen):''}</span></td><td class="ts-origin"><strong>${e(doc.bu)}</strong><span>${e(doc.asalDokumen||g.OfficeStore.name(doc.officeId)||'—')}</span></td><td class="ts-current"><strong>${e(doc.posisiSekarang||'—')}</strong><span>${e(doc.statusTerakhir)}</span><small>${doc.perpindahanTerakhir?'Sejak '+e(U.dateText(doc.perpindahanTerakhir)):'Belum ada perpindahan'}</small></td>${D.columns.map((col,number)=>{
+  const row=values(doc),names=T.employeePreview(doc);return `<tr id="ts-row-${e(doc.id)}"><th scope="row" class="ts-no"><label class="ts-row-choice"><span>${pageState.start+index+1}</span><input type="checkbox" data-ts-select data-doc="${e(doc.id)}" data-guard-ignore aria-label="Pilih ${e(doc.kode||doc.namaDokumen)}"></label></th><td class="ts-document"><button type="button" class="ts-document-name" data-document="${e(doc.id)}">${e(doc.namaDokumen)}</button>${names?`<span class="document-employee-preview">${e(names)}</span>` : ''}<span class="ts-code">${e(doc.kode)}${doc.nomorDokumen?' · '+e(doc.nomorDokumen):''}</span></td><td class="ts-origin"><strong>${e(doc.bu)}</strong><span>${e(doc.asalDokumen||g.OfficeStore.name(doc.officeId)||'—')}</span></td><td class="ts-current"><strong>${e(doc.posisiSekarang||'—')}</strong><span>${e(doc.statusTerakhir)}</span><small>${doc.perpindahanTerakhir?'Sejak '+e(U.dateText(doc.perpindahanTerakhir)):'Belum ada perpindahan'}</small></td>${D.columns.map((col,number)=>{
    const attrs=`id="${cell(doc.id,number)}" name="move_${e(doc.id)}_${col.key}" data-ts-cell="" data-doc="${e(doc.id)}" data-column="${number}" aria-label="${e(doc.kode||doc.namaDokumen)}, ${e(col.label)}" aria-describedby="ts-error-${e(doc.id)}-${number}"`;
    const input=col.options?`<select ${attrs}><option value="">Pilih status</option>${!T.STATUS.includes(row.status)&&row.status?`<option value="${e(row.status)}">${e(row.status)} (periksa)</option>`:''}${T.STATUS.map(s=>`<option data-final-tone="${s==='Selesai'?'done':s==='Dibatalkan'?'cancel':''}">${e(s)}</option>`).join('')}</select>`:col.key==='catatan'?`<textarea ${attrs} rows="1" placeholder="Opsional">${e(row[col.key])}</textarea>`:`<input ${attrs} type="text" value="${e(row[col.key])}" ${col.key==='tanggal'?'inputmode="numeric" placeholder="DD/MM/YYYY"':'placeholder="Isi tujuan baru"'}>`;
    return `<td class="ts-edit-cell">${input}${col.key==='status'?`<small id="ts-final-${e(doc.id)}" class="ts-final-hint" hidden>Masuk ke Dokumen Selesai</small>`:''}<span class="ti-cell-error" id="ts-error-${e(doc.id)}-${number}" hidden></span></td>`;
@@ -68,7 +68,11 @@
   for(const input of [bulkDate,bulkTarget,bulkStatus])input.disabled=hold||!visible.length;
   g.TanggalInput.sync(bulkDate);
   $('ts-change-badge').textContent=String(changes.size);$('ts-changed-only').setAttribute('aria-pressed',String(onlyChanged));
-  $('ts-save').disabled=hold||!changes.size;$('ts-save').hidden=!!pending;$('ts-save').textContent=busy?'Menyimpan…':'Simpan perubahan';
+  const save=$('ts-save');
+  save.disabled=hold||!changes.size;
+  save.hidden=!!pending;
+  save.setAttribute('aria-busy',String(busy&&!pending));
+  save.textContent=busy?'Menyimpan…':'Simpan perubahan';
   $('ts-check').disabled=busy||loading||(!pending&&!changes.size);$('ts-check').textContent=pending?'Periksa penyimpanan':'Periksa data';
   $('ts-retry').hidden=!pending?.canRetry;$('ts-retry').disabled=busy||loading;
   $('ts-discard').disabled=hold||!changes.size;

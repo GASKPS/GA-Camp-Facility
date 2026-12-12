@@ -24,7 +24,17 @@
   finally{if(seq===generation)busy=false;}
  }
  function save(rows){requireWriter();if(pending)throw new Error('Periksa kiriman sebelumnya dahulu.');if(!Array.isArray(rows)||!rows.length||rows.length>M.maxRows||new Set(rows.map(row=>row.id)).size!==rows.length)throw new Error('Isi 1 sampai 500 dokumen yang berbeda.');pending={owner:owner(),key:uuid(),count:rows.length,created:new Date().toISOString(),rows:JSON.parse(JSON.stringify(rows))};if(!marker(pending)){pending=null;throw new Error('Browser belum dapat menyimpan kunci kiriman. Izinkan penyimpanan sesi atau buka Portal di tab browser lain.');}return run(false);}
- async function list(){await A.ready;requireWriter();if(!A.administrator()&&!A.profile.office_id)throw new Error('Office akun belum ditetapkan. Hubungi Administrator.');const seq=generation,id=owner(),rows=await A.all('dokumen','id,kode,nama_dokumen,tanggal_masuk,jenis_dokumen,jenis_lainnya,nomor_dokumen,bu,office_id,status_terakhir,posisi_sekarang,perpindahan_terakhir,versi',A.administrator()?{}:{office_id:A.profile.office_id},'id');if(!current(seq,id))throw stale();return rows.map(d=>({id:d.id,kode:d.kode,namaDokumen:d.nama_dokumen,tanggalMasuk:d.tanggal_masuk,jenisDokumen:d.jenis_dokumen,jenisDokumenLainnya:d.jenis_lainnya,nomorDokumen:d.nomor_dokumen,bu:d.bu,officeId:d.office_id,asalDokumen:g.OfficeStore.name(d.office_id),statusTerakhir:d.status_terakhir,posisiSekarang:d.posisi_sekarang,perpindahanTerakhir:d.perpindahan_terakhir,revision:d.versi}));}
+ async function list(){
+  await A.ready;requireWriter();
+  if(!A.administrator()&&!A.profile.office_id)throw new Error('Office akun belum ditetapkan. Hubungi Administrator.');
+  const seq=generation,id=owner(),filter=A.administrator()?{}:{office_id:A.profile.office_id};
+  const columns='id,kode,nama_dokumen,tanggal_masuk,jenis_dokumen,jenis_lainnya,nomor_dokumen,bu,office_id,status_terakhir,posisi_sekarang,perpindahan_terakhir,versi';
+  const documents=await A.all('dokumen',columns,filter,'id');
+  if(!current(seq,id))throw stale();
+  const rows=await g.TrackingStore.withEmployeeNames(documents);
+  if(!current(seq,id))throw stale();
+  return rows.map(d=>({id:d.id,kode:d.kode,namaDokumen:d.nama_dokumen,namaKaryawan:g.TrackingDomain.employeeNames(d.nama_karyawan),tanggalMasuk:d.tanggal_masuk,jenisDokumen:d.jenis_dokumen,jenisDokumenLainnya:d.jenis_lainnya,nomorDokumen:d.nomor_dokumen,bu:d.bu,officeId:d.office_id,asalDokumen:g.OfficeStore.name(d.office_id),statusTerakhir:d.status_terakhir,posisiSekarang:d.posisi_sekarang,perpindahanTerakhir:d.perpindahan_terakhir,revision:d.versi}));
+ }
  document.addEventListener('akses:berubah',sync);sync();
  g.TrackingSheetStore=Object.freeze({list,save,retry:()=>run(false),check:()=>run(true),get pending(){sync();return pending?{owner:pending.owner,count:pending.count,key:pending.key,canRetry:!!pending.rows}:null;}});
 })(window);

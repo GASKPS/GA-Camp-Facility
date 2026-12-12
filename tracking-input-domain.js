@@ -1,6 +1,6 @@
 (function(g){
  'use strict';
- const maxRows=100;
+ const maxRows=100,maxEmployeeNames=4;
  const columns=[
   {key:'namaDokumen',label:'Nama dokumen',max:240},
   {key:'tanggalMasuk',label:'Tanggal masuk',max:20},
@@ -20,8 +20,8 @@
   if((match=text.match(/^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})$/)))result=match[3]+'-'+match[2].padStart(2,'0')+'-'+match[1].padStart(2,'0');
   try{g.TrackingDomain.dayNumber(result);return result;}catch{throw new Error('Gunakan tanggal DD/MM/YYYY atau YYYY-MM-DD yang valid.');}
  }
- function blank(context){return {namaDokumen:'',tanggalMasuk:context.today,bu:'',jenis:'',nomorDokumen:'',officeId:context.officeId||'',noteDokumen:'',posisiAwal:'',tanggalPosisiAwal:'',statusAwal:''};}
- function empty(row,context){return !['namaDokumen','bu','jenis','nomorDokumen','noteDokumen','posisiAwal','tanggalPosisiAwal','statusAwal'].some(key=>clean(row[key]))&&(!clean(row.tanggalMasuk)||dateOrText(row.tanggalMasuk)===context.today)&&(!clean(row.officeId)||row.officeId===(context.officeId||''));}
+ function blank(context){return {namaDokumen:'',tanggalMasuk:context.today,bu:'',jenis:'',nomorDokumen:'',officeId:context.officeId||'',noteDokumen:'',posisiAwal:'',tanggalPosisiAwal:'',statusAwal:'',employeeEnabled:false,employeeIds:[]};}
+ function empty(row,context){return !row.employeeEnabled&&!['namaDokumen','bu','jenis','nomorDokumen','noteDokumen','posisiAwal','tanggalPosisiAwal','statusAwal'].some(key=>clean(row[key]))&&(!clean(row.tanggalMasuk)||dateOrText(row.tanggalMasuk)===context.today)&&(!clean(row.officeId)||row.officeId===(context.officeId||''));}
  function dateOrText(value){try{return date(value);}catch{return clean(value);}}
  function office(value,context){
   const text=clean(value),available=context.offices.filter(o=>o.aktif||o.id===context.officeId);
@@ -52,6 +52,13 @@
    if(!data.office_id)errors.officeId='Pilih office yang tersedia.';
    if(data.nomor_dokumen.length>100)errors.nomorDokumen='Nomor maksimal 100 karakter.';
    if(data.catatan.length>3000)errors.noteDokumen='Catatan maksimal 3000 karakter.';
+   if(row.employeeEnabled){
+    const ids=row.employeeIds||[];
+    if(!ids.length)errors.employeeIds='Pilih minimal satu nama karyawan.';
+    else if(ids.length>maxEmployeeNames)errors.employeeIds=`Maksimal ${maxEmployeeNames} nama karyawan.`;
+    else if(new Set(ids).size!==ids.length||ids.some(id=>!context.employeeNames?.has(id)))errors.employeeIds='Pilih nama dari daftar karyawan.';
+    else data.karyawan_ids=[...ids];
+   }
    const condition=initial(row,context);Object.assign(data,condition.data);Object.assign(errors,condition.errors);
    if(Object.keys(errors).length)issues.push({index,errors});
    entries.push({index,data});
@@ -87,5 +94,5 @@
   return {rows:result,count:data.length};
  }
  function definite(error){const code=String(error?.code||'');return ['PGRST202','PGRST205'].includes(code)||(/^[0-9A-Z]{5}$/.test(code)&&!code.startsWith('08')&&code!=='40003');}
- g.TrackingInputDomain=Object.freeze({columns,maxRows,date,blank,empty,office,initial,validate,paste,tsv,definite});
+ g.TrackingInputDomain=Object.freeze({columns,maxRows,maxEmployeeNames,date,blank,empty,office,initial,validate,paste,tsv,definite});
 })(window);

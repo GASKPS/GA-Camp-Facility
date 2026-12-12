@@ -14,6 +14,13 @@ const legendItems=[
  ['review','Perlu dicek'],['normal','Sesuai roster'],['unexamined','Belum diperiksa']
 ];
 const filterLegend={perlu:['review'],terlambat:['late'],kosong:['one-missing','missing'],istirahat:['break','review']};
+const highlights={
+ late:{label:'Terlambat masuk',tone:'highlight-alert',matches:row=>!!(row?.flags&1)},
+ 'one-missing':{label:'Live Attendance kosong',tone:'one-missing',matches:row=>[2,4].includes(row?.flags&6)},
+ missing:{label:'IN dan OUT kosong',tone:'missing',matches:row=>(row?.flags&6)===6},
+ break:{label:'Terlambat kembali istirahat',tone:'highlight-alert',matches:row=>!!(row?.flags&8)},
+ briefing:{label:'Tidak ikut briefing',tone:'highlight-alert',matches:row=>briefingFor(row)==='absent'}
+};
 const nikKey=nik=>String(nik??'').trim().toUpperCase();
 const monthText=m=>/^\d{4}-\d{2}$/.test(m)?D.monthNames[Number(m.slice(5))-1]+' '+m.slice(0,4):'Pilih bulan';
 const minMonth=today=>{
@@ -25,11 +32,17 @@ const fileRange=(kind,title)=>kind==='roster'?'':`<div class="abs-file-range" id
   <label><span>Dari tanggal</span><input id="abs-${kind}-from" type="date" aria-label="Awal cakupan ${title}"></label>
   <label><span>Sampai tanggal</span><input id="abs-${kind}-to" type="date" aria-label="Akhir cakupan ${title}"></label>
  </div>`;
-function legend(view){
+function legend(view,highlight){
+ const item=highlights[highlight];
+ const dot=(tone,label)=>`<span><i class="abs-dot abs-${tone}" aria-hidden="true"></i>${label}</span>`;
+ if(item){
+  const label=highlight==='one-missing'?'Satu catatan Live Attendance kosong':item.label;
+  return dot(item.tone,label)+legendItems.filter(([tone])=>tone==='normal'||tone==='unexamined').map(([tone,text])=>dot(tone,text)).join('')+dot('neutral','Status lain');
+ }
  const visible=filterLegend[view];
  const entries=legendItems.filter(([tone])=>!visible||visible.includes(tone)||tone==='unexamined').map(([tone,label])=>{
   const name=view==='istirahat'&&tone==='review'?'Finger istirahat kosong':label;
-  return `<span><i class="abs-dot abs-${tone}" aria-hidden="true"></i>${name}</span>`;
+  return dot(tone,name);
  });
  return entries.join('')+'<span><b class="abs-briefing-mark" aria-hidden="true">B</b>Tidak ikut briefing</span>';
 }
@@ -69,6 +82,7 @@ root.innerHTML=`
     <button type="button" data-abs-filter="terlambat" aria-pressed="false">Terlambat</button>
     <button type="button" data-abs-filter="kosong" aria-pressed="false">LA kosong</button>
     <button type="button" data-abs-filter="istirahat" aria-pressed="false">Finger</button>
+    <label class="abs-highlight"><span>Sorot status</span><select id="abs-highlight"><option value="semua">Semua</option>${Object.entries(highlights).map(([value,item])=>`<option value="${value}">${item.label}</option>`).join('')}</select></label>
    </div>
    <label class="abs-search">${icon('search')}<input type="search" id="abs-search" maxlength="150" placeholder="Cari nama atau NIK" aria-label="Cari nama atau NIK"></label>
   </div>
@@ -99,7 +113,7 @@ briefingDialog.innerHTML=`
  <div class="dialog-actions"><button type="button" class="button button-secondary" id="abs-briefing-all">Semua ikut</button><button type="button" class="button button-primary" id="abs-briefing-absent">Tandai tidak ikut</button></div>`;
 document.body.append(briefingDialog);
 
-let key='',epoch=0,listRequest=0,officeRequest=0,filter='semua',offices=[],initialized=false;
+let key='',epoch=0,listRequest=0,officeRequest=0,filter='semua',highlight='semua',offices=[],initialized=false;
 let busy=false,loaded=false,reader=null,period=null,legacy=null,people=[],visible=[],detail=null,briefing=null;
 const identity=()=>{const p=A.profile;return p?JSON.stringify([p.id,p.peran,p.office_id,p.aktif,p.akses_portal,A.preview]):'';};
 const allowed=()=>!!A.profile&&A.canWrite()&&!A.preview;
@@ -164,10 +178,13 @@ function resetCalendar(text='Belum ada hasil pemeriksaan.'){
  renderStats();
  layoutControls();
 }
-function setFilter(view){
+function setFilter(view,focus='semua'){
  filter=view;
+ highlight=Object.hasOwn(highlights,focus)?focus:'semua';
+ $('abs-highlight').value=highlight;
  root.querySelectorAll('[data-abs-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.absFilter===view)));
- $('abs-calendar-legend').innerHTML=legend(view)+(view==='semua'?'<span class="abs-legend-help">Titik menandai temuan tambahan.</span>':'');
+ const showHelp=view==='semua'&&highlight==='semua';
+ $('abs-calendar-legend').innerHTML=legend(view,highlight)+(showHelp?'<span class="abs-legend-help">Titik menandai temuan tambahan.</span>':'');
 }
 function clearTransient(){
  epoch++;listRequest++;officeRequest++;reader?.cancel();reader=null;busy=false;
@@ -349,11 +366,15 @@ function attendanceNotes(row){
 function dayLabel(date,row){
  return [D.dateText(date),row?.kode||'Kode roster kosong',...attendanceNotes(row),...briefingText(row)].join(' · ');
 }
-function dayContent(row,view){
- const [primary,...other]=statusTones(row,view);
- const markers=other.length?`<span class="abs-markers" aria-hidden="true">${other.map(tone=>`<span class="abs-marker abs-${tone}"></span>`).join('')}</span>`:'';
- const briefingMark=briefingFor(row)==='absent'?'<span class="abs-briefing-mark" aria-hidden="true">B</span>':'';
- return {primary,markers,briefingMark};
+function dayContent(row,view,focus){
+ const [base,...other]=statusTones(row,view),item=highlights[focus];
+ const matched=item&&item.matches(row);
+ const ordinary=base==='normal'||base==='off'||base==='unexamined';
+ const primary=matched?item.tone:item&&!ordinary?'neutral':base;
+ const markers=!item&&other.length?`<span class="abs-markers" aria-hidden="true">${other.map(tone=>`<span class="abs-marker abs-${tone}"></span>`).join('')}</span>`:'';
+ const briefingMark=(!item||focus==='briefing')&&briefingFor(row)==='absent'?'<span class="abs-briefing-mark" aria-hidden="true">B</span>':'';
+ const matchAttr=matched?` data-abs-highlight="${focus}"`:'';
+ return {primary,markers,briefingMark,matchAttr};
 }
 function renderCalendar(keepScroll=false){
  renderStats();
@@ -377,8 +398,8 @@ function renderCalendar(keepScroll=false){
   const cells=days.map(date=>{
    const row=byDate.get(date);
    if(!row)return '<td><span class="abs-day abs-unexamined" title="Belum diperiksa">—</span></td>';
-   const {primary,markers,briefingMark}=dayContent(row,filter),label=e(dayLabel(date,row));
-   return `<td><button type="button" class="abs-day abs-${primary}" data-abs-person-row="${index}" data-abs-day="${e(date)}" aria-label="${label}" title="${label}"><span class="abs-day-code">${e(row.kode||'—')}${briefingMark}</span>${markers}</button></td>`;
+   const {primary,markers,briefingMark,matchAttr}=dayContent(row,filter,highlight),label=e(dayLabel(date,row));
+   return `<td><button type="button" class="abs-day abs-${primary}" data-abs-person-row="${index}" data-abs-day="${e(date)}"${matchAttr} aria-label="${label}" title="${label}"><span class="abs-day-code">${e(row.kode||'—')}${briefingMark}</span>${markers}</button></td>`;
   }).join('');
   const source=person.terdaftar===false?' · Belum cocok master':'';
   return `<tr><th scope="row"><button type="button" class="abs-person" data-abs-person="${index}" aria-haspopup="dialog"><strong>${e(person.nama)}</strong><span>${e(person.nik)}${source}${person.temuan?` <b class="abs-count">${num(person.temuan)}</b>`:''}</span></button></th>${cells}</tr>`;
@@ -557,29 +578,29 @@ function detailValid(){
   :location.hash==='#karyawan'&&detail.host?.isConnected&&$('employee-detail-dialog').open;
 }
 function openPerson(person){
- detail={source:'calendar',key,office:office(),month:month(),person,view:filter};
+ detail={source:'calendar',key,office:office(),month:month(),person,view:filter,highlight};
  renderPerson();
  U.openDialog(dialog.id);
 }
 function renderPerson(focusDate){
  if(!detailValid())return;
- const {person,month:shownMonth,view}=detail,days=D.monthDays(shownMonth),byDate=new Map(person.hari.map(row=>[row.tgl,row]));
+ const {person,month:shownMonth,view,highlight:focus}=detail,days=D.monthDays(shownMonth),byDate=new Map(person.hari.map(row=>[row.tgl,row]));
  const headings=weekdays.slice(1).concat(weekdays[0]).map(name=>`<span class="abs-weekday">${name}</span>`).join('');
  const spacers='<span class="abs-month-spacer" aria-hidden="true"></span>'.repeat((weekday(days[0])+6)%7);
  const cells=days.map(date=>{
-  const row=byDate.get(date),{primary,markers,briefingMark}=dayContent(row,view),label=e(dayLabel(date,row));
-  const style=`class="abs-month-day abs-${primary}" aria-label="${label}" title="${label}"`;
+  const row=byDate.get(date),{primary,markers,briefingMark,matchAttr}=dayContent(row,view,focus),label=e(dayLabel(date,row));
+  const style=`class="abs-month-day abs-${primary}"${matchAttr} aria-label="${label}" title="${label}"`;
   const content=`<span class="abs-month-date">${Number(date.slice(8))}</span><strong class="abs-month-code abs-day-code">${e(row?.kode||'—')}${briefingMark}</strong>${markers}`;
   return row?`<button type="button" ${style} data-abs-month-day="${e(date)}">${content}</button>`:`<div role="img" ${style}>${content}</div>`;
  }).join('');
  $('abs-detail-title').textContent=person.nama;
  $('abs-detail-subtitle').textContent=person.nik+' · '+monthText(shownMonth);
  $('abs-detail-back').hidden=true;
- $('abs-detail-body').innerHTML=`<div class="abs-month-calendar"><div class="abs-month-grid">${headings}${spacers}${cells}</div><div class="abs-legend abs-month-legend" role="group" aria-label="Legenda kalender">${legend(view)}</div></div>`;
+ $('abs-detail-body').innerHTML=`<div class="abs-month-calendar"><div class="abs-month-grid">${headings}${spacers}${cells}</div><div class="abs-legend abs-month-legend" role="group" aria-label="Legenda kalender">${legend(view,focus)}</div></div>`;
  if(focusDate)[...dialog.querySelectorAll('[data-abs-month-day]')].find(b=>b.dataset.absMonthDay===focusDate)?.focus();
 }
 function openDay(person,row,options={}){
- detail={source:options.source||'calendar',key:identity(),office:options.office||office(),month:row.tgl.slice(0,7),person,row,back:!!options.back,view:options.view,host:options.host};
+ detail={source:options.source||'calendar',key:identity(),office:options.office||office(),month:row.tgl.slice(0,7),person,row,back:!!options.back,view:options.view,highlight:options.highlight,host:options.host};
  renderDay();
  if(!dialog.open)U.openDialog(dialog.id);
  else if(options.back)$('abs-detail-back').focus();
@@ -719,6 +740,11 @@ function changeScope(){
 $('abs-office').addEventListener('change',changeScope);
 $('abs-month').addEventListener('change',changeScope);
 $('abs-search').addEventListener('input',()=>{if(loaded)renderCalendar(true);});
+$('abs-highlight').addEventListener('change',event=>{
+ if(!routeActive())return;
+ setFilter('semua',event.target.value);
+ if(loaded)renderCalendar(true);
+});
 dialog.addEventListener('click',event=>{
  const button=event.target.closest('button');
  if(!button)return;
@@ -729,7 +755,7 @@ dialog.addEventListener('click',event=>{
    delete detail.row;renderPerson(date);
   }else if(button.hasAttribute('data-abs-month-day')){
    const row=detail.person.hari.find(day=>day.tgl===button.dataset.absMonthDay);
-   if(row)openDay(detail.person,row,{back:true,view:detail.view});
+   if(row)openDay(detail.person,row,{back:true,view:detail.view,highlight:detail.highlight});
   }
  }
 });

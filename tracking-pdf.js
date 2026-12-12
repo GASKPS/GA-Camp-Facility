@@ -2,6 +2,7 @@
   'use strict';
   let dependencies;
   const text = value => String(value ?? '').trim() || '-';
+  const cleanName = value => String(value).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
   const dateText = value => /^\d{4}-\d{2}-\d{2}$/.test(value || '') ? value.split('-').reverse().join('/') : '-';
   const printTime = new Intl.DateTimeFormat('id-ID', {
     timeZone: 'Asia/Jayapura', day: '2-digit', month: '2-digit', year: 'numeric',
@@ -105,10 +106,14 @@
     function documentLines(d) {
       const number = String(d.nomorDokumen ?? '').trim(), code = String(d.kode ?? '').trim();
       const meta = [number && 'No. ' + number, code && 'Kode: ' + code].filter(Boolean).join(' · ');
+      const people = Array.isArray(d.namaKaryawan)
+        ? d.namaKaryawan.filter(value => typeof value === 'string').map(cleanName)
+        : [];
       doc.setFont('GA', 'bold').setFontSize(bodySize);
       const name = doc.splitTextToSize(text(d.namaDokumen), documentTextWidth);
       doc.setFont('GA', 'normal').setFontSize(detailSize);
-      return { name, details: meta ? doc.splitTextToSize(meta, documentTextWidth) : [] };
+      const details = [...people, meta].filter(Boolean).flatMap(line => doc.splitTextToSize(line, documentTextWidth));
+      return { name, details };
     }
     function printDocument({ cell, row }, x) {
       const { name, details } = row.raw.documentLines;
@@ -204,7 +209,7 @@
       },
       didDrawCell: printFields, willDrawPage: header
     });
-    const names=leaveNames.map(n=>String(n).replace(/[\u0000-\u001f\u007f]+/g,' ').replace(/\s+/g,' ').trim()).filter(Boolean);
+    const names=leaveNames.map(cleanName).filter(Boolean);
     if(names.length){
       const label='Cuti Besok', labelWidth=22, fontSize=8, step=3.5, bottom=height-14.5;
       doc.setFont('GA','normal').setFontSize(fontSize);

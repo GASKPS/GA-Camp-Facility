@@ -15,6 +15,9 @@
   --abs-review-bg: #fbe8f0;
   --abs-review-text: #862c56;
   --abs-review-line: #e9bad2;
+  --abs-highlight-bg: #fce1e2;
+  --abs-highlight-text: #8d1b25;
+  --abs-highlight-line: #da9299;
   --abs-normal-bg: #e4f5e9;
   --abs-normal-text: #226044;
   --abs-normal-line: #b7ddc5;
@@ -42,6 +45,9 @@ html[data-theme="dark"] :is(#absensi-page,.abs-detail-dialog,.abs-history) {
   --abs-review-bg: #482c3e;
   --abs-review-text: #f5c0d7;
   --abs-review-line: #7a4b67;
+  --abs-highlight-bg: #53282d;
+  --abs-highlight-text: #ffd5d5;
+  --abs-highlight-line: #a65a63;
   --abs-normal-bg: #243c32;
   --abs-normal-text: #b2dfc3;
   --abs-normal-line: #416a55;
@@ -86,6 +92,12 @@ html[data-theme="dark"] :is(#absensi-page,.abs-detail-dialog,.abs-history) {
   --abs-tone-bg: var(--abs-review-bg);
   --abs-tone-text: var(--abs-review-text);
   --abs-tone-line: var(--abs-review-line);
+}
+
+.abs-highlight-alert {
+  --abs-tone-bg: var(--abs-highlight-bg);
+  --abs-tone-text: var(--abs-highlight-text);
+  --abs-tone-line: var(--abs-highlight-line);
 }
 
 :is(.abs-normal,.abs-off,.abs-note-normal,.abs-note-off) {
@@ -256,6 +268,7 @@ html[data-theme="dark"] body[data-area="portal"] .abs-month-day :is(.abs-month-d
 @media (forced-colors: active) {
   .abs-marker { border: 1px solid CanvasText; }
   :is(.abs-day,.abs-month-day).is-saved { border-bottom: 2px solid Highlight; }
+  [data-abs-highlight] { border: 3px double Highlight; }
 }
 
 /* Compact period controls and briefing entry. */
@@ -278,6 +291,9 @@ html[data-theme="dark"] body[data-area="portal"] .abs-month-day :is(.abs-month-d
 .abs-import #abs-progress:not([hidden]){margin:0 16px 12px}
 .abs-calendar-head{padding-block:12px}
 .abs-calendar-actions{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+.abs-highlight{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding-inline:7px;color:var(--muted);font-size:12px}
+.abs-highlight>span{flex:none}
+.abs-highlight select{min-width:0;min-height:34px;max-width:100%;padding:5px 7px;border:1px solid var(--line-strong);border-radius:5px;background:var(--surface);color:var(--text);font:inherit;font-size:13px}
 .abs-import-head .button,.abs-calendar-actions .button{width:auto;min-height:36px;font-size:12px;padding:6px 10px}
 .abs-toggle svg{width:15px;height:15px;flex:none}
 .abs-toggle[aria-expanded="true"] svg:last-child{transform:rotate(180deg)}
@@ -314,6 +330,8 @@ html[data-theme="dark"] body[data-area="portal"] .abs-month-day :is(.abs-month-d
  .abs-file-range input{font-size:16px}
  .abs-calendar-actions{gap:5px}
  .abs-calendar-actions .button{padding-inline:7px}
+ .abs-highlight{padding-inline:2px}
+ .abs-highlight select{min-height:40px;font-size:16px}
  .abs-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
  .abs-stat:last-child{grid-column:auto}
 }
