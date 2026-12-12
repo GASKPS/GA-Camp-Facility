@@ -1,6 +1,6 @@
 (function(g){
  'use strict';
- const maxRows=100,maxEmployeeNames=4;
+ const maxRows=100,maxEmployeeNames=20;
  const columns=[
   {key:'namaDokumen',label:'Nama dokumen',max:240},
   {key:'tanggalMasuk',label:'Tanggal masuk',max:20},
@@ -20,7 +20,7 @@
   if((match=text.match(/^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})$/)))result=match[3]+'-'+match[2].padStart(2,'0')+'-'+match[1].padStart(2,'0');
   try{g.TrackingDomain.dayNumber(result);return result;}catch{throw new Error('Gunakan tanggal DD/MM/YYYY atau YYYY-MM-DD yang valid.');}
  }
- function blank(context){return {namaDokumen:'',tanggalMasuk:context.today,bu:'',jenis:'',nomorDokumen:'',officeId:context.officeId||'',noteDokumen:'',posisiAwal:'',tanggalPosisiAwal:'',statusAwal:'',employeeEnabled:false,employeeIds:[]};}
+ function blank(context){return {namaDokumen:'',tanggalMasuk:context.today,bu:'',jenis:'',nomorDokumen:'',officeId:context.officeId||'',noteDokumen:'',posisiAwal:'',tanggalPosisiAwal:'',statusAwal:'',employeeEnabled:false,employeeIds:[],employeeDates:{}};}
  function empty(row,context){return !row.employeeEnabled&&!['namaDokumen','bu','jenis','nomorDokumen','noteDokumen','posisiAwal','tanggalPosisiAwal','statusAwal'].some(key=>clean(row[key]))&&(!clean(row.tanggalMasuk)||dateOrText(row.tanggalMasuk)===context.today)&&(!clean(row.officeId)||row.officeId===(context.officeId||''));}
  function dateOrText(value){try{return date(value);}catch{return clean(value);}}
  function office(value,context){
@@ -57,7 +57,17 @@
     if(!ids.length)errors.employeeIds='Pilih minimal satu nama karyawan.';
     else if(ids.length>maxEmployeeNames)errors.employeeIds=`Maksimal ${maxEmployeeNames} nama karyawan.`;
     else if(new Set(ids).size!==ids.length||ids.some(id=>!context.employeeNames?.has(id)))errors.employeeIds='Pilih nama dari daftar karyawan.';
-    else data.karyawan_ids=[...ids];
+    else {
+     data.karyawan_ids=[...ids];
+     const dateErrors={};
+     const dates=ids.map(id=>{
+      const value=clean(row.employeeDates?.[id]);
+      if(!value)return null;
+      try{return date(value);}catch(error){dateErrors[id]=error.message;return null;}
+     });
+     if(Object.keys(dateErrors).length)errors.employeeDates=dateErrors;
+     if(dates.some(Boolean))data.tanggal_karyawan=dates;
+    }
    }
    const condition=initial(row,context);Object.assign(data,condition.data);Object.assign(errors,condition.errors);
    if(Object.keys(errors).length)issues.push({index,errors});

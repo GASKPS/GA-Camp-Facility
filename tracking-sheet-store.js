@@ -33,7 +33,7 @@
   if(!current(seq,id))throw stale();
   const rows=await g.TrackingStore.withEmployeeNames(documents);
   if(!current(seq,id))throw stale();
-  return rows.map(d=>({id:d.id,kode:d.kode,namaDokumen:d.nama_dokumen,namaKaryawan:g.TrackingDomain.employeeNames(d.nama_karyawan),tanggalMasuk:d.tanggal_masuk,jenisDokumen:d.jenis_dokumen,jenisDokumenLainnya:d.jenis_lainnya,nomorDokumen:d.nomor_dokumen,bu:d.bu,officeId:d.office_id,asalDokumen:g.OfficeStore.name(d.office_id),statusTerakhir:d.status_terakhir,posisiSekarang:d.posisi_sekarang,perpindahanTerakhir:d.perpindahan_terakhir,revision:d.versi}));
+  return rows.map(d=>({id:d.id,kode:d.kode,namaDokumen:d.nama_dokumen,...g.TrackingDomain.employeeFields(d.nama_karyawan,d.tanggal_karyawan),tanggalMasuk:d.tanggal_masuk,jenisDokumen:d.jenis_dokumen,jenisDokumenLainnya:d.jenis_lainnya,nomorDokumen:d.nomor_dokumen,bu:d.bu,officeId:d.office_id,asalDokumen:g.OfficeStore.name(d.office_id),statusTerakhir:d.status_terakhir,posisiSekarang:d.posisi_sekarang,perpindahanTerakhir:d.perpindahan_terakhir,revision:d.versi}));
  }
  document.addEventListener('akses:berubah',sync);sync();
  g.TrackingSheetStore=Object.freeze({list,save,retry:()=>run(false),check:()=>run(true),get pending(){sync();return pending?{owner:pending.owner,count:pending.count,key:pending.key,canRetry:!!pending.rows}:null;}});

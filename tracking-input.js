@@ -20,6 +20,7 @@
  const employeeToggle=index=>$('ti-employee-toggle-'+index);
  const employeeSearch=index=>$('ti-employee-search-'+index);
  const employeeResults=index=>$('ti-employee-results-'+index);
+ const employeeDateId=(index,id)=>`ti-employee-date-${index}-${id}`;
  function message(text,tone='info'){$('ti-message').textContent=text;$('ti-message').hidden=!text;$('ti-message').setAttribute('data-tone',tone);}
  function dirty(){if(rows.some(row=>!D.empty(row,context)))g.FormGuard?.touch(form);else g.FormGuard?.clean(form);}
  function selectOptions(options,value,label='BU'){return '<option value="">Pilih '+label+'</option>'+(!options.includes(value)&&value?`<option value="${e(value)}">${e(value)} (periksa)</option>`:'')+options.map(x=>`<option value="${e(x)}">${e(x)}</option>`).join('');}
@@ -33,16 +34,22 @@
  function renderEmployeeCell(index){
   const row=rows[index],cell=employeeCell(index);
   if(!row.employeeEnabled){cell.replaceChildren();return;}
+  const scroll=cell.querySelector('.ti-employee-selected')?.scrollTop||0;
   const selected=row.employeeIds.map(id=>{
-   const name=context.employeeNames.get(id);
-   return `<li><span>${e(name)}</span><button type="button" data-ti-employee-remove="${e(id)}" aria-label="Hapus ${e(name)} dari baris ${index+1}">×</button></li>`;
+   const name=context.employeeNames.get(id),dateId=employeeDateId(index,id);
+   return `<li><span>${e(name)}</span><input id="${e(dateId)}" class="ti-employee-date" type="text" data-ti-employee-date="${e(id)}" aria-label="Tanggal opsional ${e(name)}, baris ${index+1}" aria-describedby="${e(dateId)}-error" value="${e(row.employeeDates?.[id]||'')}" maxlength="10" autocomplete="off" placeholder="DD/MM/YYYY"><button type="button" data-ti-employee-remove="${e(id)}" aria-label="Hapus ${e(name)} dari baris ${index+1}">×</button><p id="${e(dateId)}-error" class="ti-employee-date-error" hidden></p></li>`;
   }).join('');
   let picker='';
   if(context.employeeState==='error')picker='<p class="ti-employee-message" role="alert">Daftar nama belum dapat dimuat.</p><button class="button button-secondary" type="button" data-ti-employee-retry>Coba lagi</button>';
   else if(context.employeeState!=='ready')picker='<p class="ti-employee-message" role="status">Memuat nama karyawan…</p>';
   else if(!context.employeeNames.size)picker='<p class="ti-employee-message">Belum ada karyawan aktif.</p>';
   else if(row.employeeIds.length<D.maxEmployeeNames)picker=`<input id="ti-employee-search-${index}" class="ti-employee-search" type="search" data-ti-employee-search="${index}" data-guard-ignore maxlength="150" aria-label="Cari nama karyawan untuk baris ${index+1}" aria-controls="ti-employee-results-${index}" aria-describedby="ti-employee-error-${index}" placeholder="Cari nama karyawan…" autocomplete="off"><div class="ti-employee-results" id="ti-employee-results-${index}" hidden></div>`;
-  cell.innerHTML=`${selected?`<ul class="ti-employee-selected" aria-label="Nama karyawan terpilih">${selected}</ul>`:''}${picker}<span class="ti-cell-error" id="ti-employee-error-${index}" hidden></span>`;
+  else picker=`<p class="ti-employee-message" role="status">Maksimal ${D.maxEmployeeNames} nama. Hapus nama untuk memilih yang lain.</p>`;
+  cell.innerHTML=`${picker}${selected?`<p class="ti-employee-caption">${row.employeeIds.length}/${D.maxEmployeeNames} nama · Tanggal opsional</p><ul class="ti-employee-selected" aria-label="Nama karyawan terpilih">${selected}</ul>`:''}<span class="ti-cell-error" id="ti-employee-error-${index}" hidden></span>`;
+  if(selected){
+   cell.querySelector('.ti-employee-selected').scrollTop=scroll;
+   cell.querySelectorAll('[data-ti-employee-date]').forEach(input=>g.TanggalInput.mount(input));
+  }
  }
  async function loadEmployeeNames(){
   if(!editable()||!context||!['idle','error'].includes(context.employeeState))return;
@@ -78,8 +85,8 @@
   }
   results.innerHTML=matches.length?matches.map(([id,name])=>`<button type="button" data-ti-employee-option="${e(id)}">${e(name)}</button>`).join(''):'<p class="ti-employee-message" role="status">Nama tidak ditemukan.</p>';
  }
- function focusEmployeeSearch(index){
-  const control=employeeSearch(index)||employeeCell(index).querySelector('[data-ti-employee-remove]')||employeeToggle(index);
+ function focusEmployeeControl(index,id){
+  const control=(id&&$(employeeDateId(index,id)))||employeeSearch(index)||employeeCell(index).querySelector('li:last-child [data-ti-employee-date]')||employeeToggle(index);
   control.focus({preventScroll:true});
   control.scrollIntoView({block:'nearest',inline:'nearest'});
  }
@@ -117,6 +124,12 @@
     if(control){control.disabled=locked;control.setAttribute('aria-invalid',String(!!errors.employeeIds));}
     if(locked&&results)results.hidden=true;
     employeeCell(index).querySelectorAll('button').forEach(button=>{button.disabled=locked;});
+    employeeCell(index).querySelectorAll('[data-ti-employee-date]').forEach(input=>{
+     const text=input.value.trim(), error=errors.employeeDates?.[input.dataset.tiEmployeeDate]||(text&&!g.TanggalInput.parse(text)?'Isi tanggal yang valid dengan format DD/MM/YYYY.':'');
+     const dateHint=$(input.id+'-error');
+     input.disabled=locked;g.TanggalInput.sync(input);input.setCustomValidity(error);
+     input.setAttribute('aria-invalid',String(!!error));dateHint.hidden=!error;dateHint.textContent=error;
+    });
    }
    const status=$('ti-status-'+index),doc=stage==='saved'?receipt.dokumen[entries.findIndex(entry=>entry.index===index)]:null;
    status.textContent=doc?(doc.kode||'Tersimpan'):Object.keys(errors).length?'Perlu diperbaiki':checked.has(index)?'Siap':D.empty(row,context)?'—':'Belum diperiksa';
@@ -133,7 +146,7 @@
   if(issues.size){
    message(`${issues.size} baris perlu diperbaiki. Periksa sel yang ditandai.`,'error');
    const [index,errors]=issues.entries().next().value,col=D.columns.findIndex(column=>Object.hasOwn(errors,column.key));
-   if(col>=0)focusCell(index,col);else if(errors.employeeIds)focusEmployeeSearch(index);
+   if(col>=0)focusCell(index,col);else focusEmployeeControl(index,Object.keys(errors.employeeDates||{})[0]);
    return false;
   }
   message(`${entries.length} dokumen siap disimpan.`, 'success');return true;
@@ -192,6 +205,12 @@
  function input(event){
   if(!editable())return;
   const search=event.target.closest('[data-ti-employee-search]');if(search){if(event.type==='input')showEmployeeResults(search);return;}
+  const date=event.target.closest('[data-ti-employee-date]');
+  if(date){
+   const index=Number(date.closest('[data-ti-employee-row]').dataset.tiEmployeeRow),row=rows[index];
+   row.employeeDates={...row.employeeDates,[date.dataset.tiEmployeeDate]:date.value};
+   clearRow(index);message('');update();dirty();return;
+  }
   const control=event.target.closest('[data-ti-cell]');if(!control)return;const row=Number(control.dataset.row),col=Number(control.dataset.column);if(!initialVisible&&col>=7)return;rows[row][D.columns[col].key]=control.value;clearRow(row);message('');update();
  }
  form.addEventListener('input',input);form.addEventListener('change',input);
@@ -199,7 +218,7 @@
   const toggle=event.target.closest('[data-ti-employee-toggle]');if(!toggle||!editable())return;
   const index=Number(toggle.dataset.tiEmployeeToggle),row=rows[index];
   row.employeeEnabled=toggle.checked;
-  if(!row.employeeEnabled)row.employeeIds=[];
+  if(!row.employeeEnabled){row.employeeIds=[];row.employeeDates={};}
   clearRow(index);message('');renderEmployeeCell(index);syncEmployeeColumn();update();dirty();
   if(row.employeeEnabled)loadEmployeeNames();
  });
@@ -210,13 +229,19 @@
   const index=Number(button.closest('[data-ti-employee-row]').dataset.tiEmployeeRow),row=rows[index];
   if(!row?.employeeEnabled)return;
   if(button.hasAttribute('data-ti-employee-retry')){loadEmployeeNames();return;}
-  if(button.dataset.tiEmployeeRemove)row.employeeIds=row.employeeIds.filter(id=>id!==button.dataset.tiEmployeeRemove);
+  const removed=button.dataset.tiEmployeeRemove;
+  if(removed){
+   row.employeeIds=row.employeeIds.filter(id=>id!==removed);
+   row.employeeDates={...row.employeeDates};delete row.employeeDates[removed];
+  }
   else{
    const id=button.dataset.tiEmployeeOption;
    if(!context.employeeNames.has(id)||row.employeeIds.includes(id)||row.employeeIds.length>=D.maxEmployeeNames)return;
    row.employeeIds=[...row.employeeIds,id];
   }
-  clearRow(index);message('');renderEmployeeCell(index);update();dirty();focusEmployeeSearch(index);
+  clearRow(index);message('');renderEmployeeCell(index);update();dirty();
+  if(!removed){const list=employeeCell(index).querySelector('.ti-employee-selected');list.scrollTop=list.scrollHeight;}
+  focusEmployeeControl(index);
  });
  form.addEventListener('focusin',event=>{if(event.target.matches('[data-ti-employee-search]'))showEmployeeResults(event.target);});
  form.addEventListener('focusout',event=>{
@@ -240,6 +265,13 @@
     event.preventDefault();
     const choice=results&&!results.hidden&&results.querySelector('[data-ti-employee-option]');
     if(choice){if(event.key==='Enter')choice.click();else choice.focus();}
+    return;
+   }
+   if(event.target.matches('[data-ti-employee-date]')&&event.key==='Enter'){
+    event.preventDefault();
+    const dates=[...employee.querySelectorAll('[data-ti-employee-date]')];
+    const next=dates[dates.indexOf(event.target)+(event.shiftKey?-1:1)];
+    if(next)next.focus();else if(search)search.focus();
     return;
    }
   }

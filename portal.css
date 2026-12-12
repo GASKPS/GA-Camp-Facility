@@ -15,4 +15,5 @@ dialog{color:var(--text);padding:0;background:#fff;border:1px solid var(--line);
 .document-employee-preview{display:block;color:var(--muted);font-size:12px;line-height:1.45;margin-top:4px;overflow-wrap:anywhere}
 @media(min-width:901px){#document-results td:has(.document-employee-preview){min-width:190px}}
 .detail-employee-names{grid-column:1/-1}
-.detail-employee-names dd{overflow-wrap:anywhere}
+.detail-employee-names ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 16px;margin:0;padding-left:18px;overflow-wrap:anywhere}
+@media(max-width:600px){.detail-employee-names ul{grid-template-columns:1fr}}

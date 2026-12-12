@@ -285,7 +285,8 @@
     const held = D.holdDays(doc); $('detail-held').textContent = held == null ? '' : `${held} hari di posisi terakhir`;
     $('detail-position').textContent = doc.posisiSekarang;
     const fields = [['Tanggal masuk', dateText(doc.tanggalMasuk)], ['BU', doc.bu], ['Jenis dokumen', typeText(doc)], ['Nomor dokumen', doc.nomorDokumen || 'Tidak ada nomor'], ['Asal dokumen', doc.asalDokumen||'Belum ditentukan (data lama)'], ['Dibuat oleh', doc.namaPembuat]];
-    const employeeInfo = doc.namaKaryawan?.length ? `<dl class="detail-field detail-employee-names"><dt>Nama karyawan</dt><dd>${e(doc.namaKaryawan.join(', '))}</dd></dl>` : '';
+    const employeeLabels = D.employeeLabels(doc);
+    const employeeInfo = employeeLabels.length ? `<dl class="detail-field detail-employee-names"><dt>Nama karyawan</dt><dd><ul>${employeeLabels.map(label => `<li>${e(label)}</li>`).join('')}</ul></dd></dl>` : '';
     $('detail-fields').innerHTML = fields.map(([name, value]) => `<dl class="detail-field"><dt>${e(name)}</dt><dd>${e(value)}</dd></dl>`).join('') + employeeInfo;
     $('detail-note').textContent = doc.noteDokumen || 'Tidak ada catatan.'; $('detail-note').classList.toggle('no-note', !doc.noteDokumen);
     renderHistory();

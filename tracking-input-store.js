@@ -8,7 +8,7 @@
  function changed(){document.dispatchEvent(new CustomEvent('tracking:input-mode',{detail:{mode}}));}
  function marker(value){try{const key=prefix+(value?.owner||owner());if(value)g.sessionStorage.setItem(key,JSON.stringify({owner:value.owner,key:value.key,count:value.count,created:value.created,version:value.version}));else g.sessionStorage.removeItem(key);return true;}catch{return false;}}
  function restore(){
-  try{const value=JSON.parse(g.sessionStorage.getItem(prefix+owner())||'null');if(value&&value.owner===owner()&&/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(value.key)&&Number.isInteger(value.count)&&value.count>0&&value.count<=D.maxRows)return {...value,version:[29,3585].includes(value.version)?value.version:28,rows:null};}catch{}
+  try{const value=JSON.parse(g.sessionStorage.getItem(prefix+owner())||'null');if(value&&value.owner===owner()&&/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(value.key)&&Number.isInteger(value.count)&&value.count>0&&value.count<=D.maxRows)return {...value,version:[29,3585,3586].includes(value.version)?value.version:28,rows:null};}catch{}
   return null;
  }
  function sync(){const next=signature();if(identity!==next){identity=next;generation++;mode='form';loaded=false;loading=null;preferenceBusy=false;batchBusy=false;pending=owner()?restore():null;changed();}return generation;}
@@ -51,12 +51,13 @@
    if(!current(seq,p.owner))throw stale();
    if(!check&&D.definite(error)){marker(null);pending=null;}
    if(!check&&p.version===3585&&error.code==='PGRST202')throw new Error('Pasang SQL Nama Karyawan 35.8.5, lalu simpan kembali.');
+   if(!check&&p.version===3586&&error.code==='PGRST202')throw new Error('Pasang SQL Nama dan Tanggal Karyawan 35.8.6, lalu simpan kembali.');
    throw error;
   }finally{if(seq===generation)batchBusy=false;}
  }
  function save(rows){
   requireWriter();if(pending)throw new Error('Periksa penyimpanan sebelumnya dahulu.');if(!Array.isArray(rows)||!rows.length||rows.length>D.maxRows)throw new Error('Isi 1 sampai 100 dokumen.');
-  const version=rows.some(row=>row&&Object.hasOwn(row,'karyawan_ids'))?3585:29;
+  const version=rows.some(row=>row&&(Object.hasOwn(row,'karyawan_ids')||Object.hasOwn(row,'tanggal_karyawan')))?3586:29;
   pending={owner:owner(),key:uuid(),count:rows.length,created:new Date().toISOString(),version,rows:JSON.parse(JSON.stringify(rows))};if(!marker(pending)){pending=null;throw new Error('Browser belum dapat menyimpan kunci kiriman. Izinkan penyimpanan sesi atau buka Portal di tab browser lain.');}return run(false);
  }
  document.addEventListener('akses:berubah',()=>{sync();load().catch(()=>{});});

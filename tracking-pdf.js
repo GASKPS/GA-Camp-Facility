@@ -106,9 +106,7 @@
     function documentLines(d) {
       const number = String(d.nomorDokumen ?? '').trim(), code = String(d.kode ?? '').trim();
       const meta = [number && 'No. ' + number, code && 'Kode: ' + code].filter(Boolean).join(' · ');
-      const people = Array.isArray(d.namaKaryawan)
-        ? d.namaKaryawan.filter(value => typeof value === 'string').map(cleanName)
-        : [];
+      const people = D.employeeLabels(d).map(cleanName);
       doc.setFont('GA', 'bold').setFontSize(bodySize);
       const name = doc.splitTextToSize(text(d.namaDokumen), documentTextWidth);
       doc.setFont('GA', 'normal').setFontSize(detailSize);

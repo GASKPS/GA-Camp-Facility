@@ -73,7 +73,7 @@
   --ti-employee-picker-width: 0px;
 }
 #tracking-excel-dialog.ti-show-initial { --ti-initial-width: 523px; }
-#tracking-excel-dialog.ti-show-employees { --ti-employee-picker-width: 286px; }
+#tracking-excel-dialog.ti-show-employees { --ti-employee-picker-width: 310px; }
 #tracking-excel-dialog .ti-table {
   width: calc(1514px + var(--ti-initial-width) + var(--ti-employee-toggle-width) + var(--ti-employee-picker-width));
 }
@@ -100,37 +100,56 @@
   padding: 5px 8px;
 }
 .ti-table .ti-employee-search:focus { border-color: var(--accent); }
+.ti-employee-caption { margin: 7px 0 4px; color: var(--muted); font-size: 11px; }
 .ti-employee-selected {
-  display: flex;
-  align-items: flex-start;
-  flex-wrap: wrap;
-  gap: 4px 6px;
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 4px;
+  max-height: 208px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
   list-style: none;
   padding: 0;
-  margin: 0 0 6px;
+  margin: 0;
 }
 .ti-employee-selected li {
-  display: inline-flex;
+  display: grid;
+  grid-template-columns: minmax(0,1fr) 121px 24px;
   align-items: center;
-  gap: 4px;
-  max-width: 100%;
-  padding: 2px 5px 2px 8px;
+  gap: 2px 5px;
+  padding: 3px 5px 3px 8px;
   border: 1px solid var(--line);
   border-radius: 5px;
   background: var(--accent-soft);
   color: var(--text);
   overflow-wrap: anywhere;
 }
-.ti-employee-selected button {
-  flex: 0 0 24px;
+.ti-employee-selected [data-ti-employee-remove] {
   height: 24px;
   padding: 0;
   border-radius: 4px;
   background: transparent;
   color: var(--muted);
 }
-.ti-employee-selected button:hover { background: var(--surface); color: var(--text); }
-.ti-employee-selected button:disabled { opacity: .55; }
+.ti-employee-selected [data-ti-employee-remove]:hover { background: var(--surface); color: var(--text); }
+.ti-employee-selected [data-ti-employee-remove]:disabled { opacity: .55; }
+.ti-table .ti-employee-selected .ti-employee-date {
+  width: 100%;
+  min-height: 32px;
+  height: 32px;
+  padding: 3px 28px 3px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  color: var(--text);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.ti-table .ti-employee-selected .ti-employee-date:focus { border-color: var(--accent); }
+.ti-table .ti-employee-selected .ti-employee-date[aria-invalid="true"] { border-color: #d96556; }
+.ti-employee-selected .ga-date-button { top: 2px; right: 2px; width: 25px; height: 28px; padding: 3px; }
+.ti-employee-selected .ga-date-button svg { width: 15px; height: 15px; }
+.ti-employee-date-error { grid-column: 1 / -1; margin: 0; color: #ae3325; font-size: 11px; }
+html[data-theme="dark"] .ti-employee-date-error { color: #ffb5a9; }
 .ti-employee-results {
   max-height: 146px;
   overflow: auto;
