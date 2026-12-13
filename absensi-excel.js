@@ -10,17 +10,20 @@
 
   // Use the light-theme tones in absensi.css so the workbook matches the calendar.
   const tones = {
-    late: ['Terlambat masuk', 'ffe9d2', '843e10', 'edbc8a'],
-    break: ['Terlambat kembali istirahat', 'fce6dd', '9b4225', 'edc7b5'],
-    'one-missing': ['Satu catatan Live Attendance kosong', 'fff3c6', '665009', 'dec76a'],
-    missing: ['IN dan OUT Live Attendance kosong', 'f0eaf9', '654090', 'dac9ef'],
-    review: ['Perlu dicek', 'fbe8f0', '862c56', 'e9bad2'],
-    'finger-missing': ['Finger kosong', 'fbe8f0', '862c56', 'e9bad2'],
+    'highlight-alert': ['Ada temuan', 'fce1e2', '8d1b25', 'da9299'],
     normal: ['Sesuai roster', 'e4f5e9', '226044', 'b7ddc5'],
     off: ['Hari libur atau tidak bertugas', 'e4f5e9', '226044', 'b7ddc5'],
     unexamined: ['Belum diperiksa', 'edf1f5', '526277', 'd5dee7'],
-    saved: ['Tersimpan', 'e6f5ec', '167147', 'b3dbc4'],
     neutral: ['Kode roster', 'f7f9fb', '253347', 'e1e6ec']
+  };
+  const statusDots = {
+    late: ['Terlambat masuk', '843e10'],
+    'one-missing': ['Satu catatan Live Attendance kosong', '665009'],
+    missing: ['IN dan OUT Live Attendance kosong', '654090'],
+    break: ['Terlambat kembali istirahat', '9b4225'],
+    review: ['Perlu dicek, termasuk Finger kosong', '862c56'],
+    normal: ['Sesuai roster', tones.normal[2]],
+    unexamined: ['Belum diperiksa', tones.unexamined[2]]
   };
 
   const styles = {
@@ -34,9 +37,10 @@
     detail: { line: 'e1e6ec', wrap: true }
   };
   for (const [tone, [, fill, color, line]] of Object.entries(tones)) {
-    styles[tone] = { fill, color, line, center: true, bold: true };
+    styles[tone] = { fill, color, line, center: true, bold: true, wrap: true };
   }
   const styleNames = Object.keys(styles);
+  const rgb = hex => `FF${hex.toUpperCase()}`;
 
   let zipPromise;
   function loadZip() {
@@ -76,12 +80,26 @@
     return name;
   }
 
-  function cell(ref, value, style = 'plain') {
-    return `<c r="${ref}" s="${styleNames.indexOf(style)}" t="inlineStr"><is><t xml:space="preserve">${escapeText(value)}</t></is></c>`;
+  function inlineText(value) {
+    return `<t xml:space="preserve">${escapeText(value)}</t>`;
+  }
+
+  function textRun(value, color, size, bold = false) {
+    return `<r><rPr><rFont val="Calibri"/>${bold ? '<b/>' : ''}<color rgb="${rgb(color)}"/><sz val="${size}"/></rPr>${inlineText(value)}</r>`;
+  }
+
+  function cell(ref, value, style = 'plain', dots = []) {
+    let content = inlineText(value);
+    if (dots.length) {
+      const code = value ? textRun(value + '\n', styles[style].color, 11, true) : '';
+      const glyphs = dots.map((name, index) => textRun(index ? ' ●' : '●', statusDots[name][1], 8));
+      content = code + glyphs.join('');
+    }
+    return `<c r="${ref}" s="${styleNames.indexOf(style)}" t="inlineStr"><is>${content}</is></c>`;
   }
 
   function row(index, cells, height = 23) {
-    const contents = cells.map(([value, style], number) => cell(columnName(number + 1) + index, value, style));
+    const contents = cells.map(([value, style, dots], number) => cell(columnName(number + 1) + index, value, style, dots));
     return `<row r="${index}" ht="${height}" customHeight="1">${contents.join('')}</row>`;
   }
 
@@ -100,7 +118,6 @@
 
   function stylesXml() {
     const entries = Object.values(styles);
-    const rgb = hex => `FF${hex.toUpperCase()}`;
     const fonts = entries.map(({ bold, size = 11, color = '253347' }) => `<font>${bold ? '<b/>' : ''}<sz val="${size}"/><color rgb="${rgb(color)}"/><name val="Calibri"/><family val="2"/></font>`);
     const fills = entries.map(({ fill = 'ffffff' }) => `<fill><patternFill patternType="solid"><fgColor rgb="${rgb(fill)}"/><bgColor indexed="64"/></patternFill></fill>`);
     const borders = entries.map(({ line }) => {
@@ -143,7 +160,12 @@
         const day = byDate.get(date);
         const descriptor = describeDay(day, person, date) || {};
         const { briefing } = descriptor;
-        const tone = Object.hasOwn(tones, descriptor.tone) ? descriptor.tone : 'unexamined';
+        const previousTone = descriptor.tone === 'finger-missing' ? 'review' : descriptor.tone;
+        const previousFinding = Object.hasOwn(statusDots, previousTone) && !Object.hasOwn(tones, previousTone);
+        let tone = Object.hasOwn(tones, descriptor.tone) ? descriptor.tone : 'unexamined';
+        if (briefing === 'absent' || previousFinding) tone = 'highlight-alert';
+        const dots = [...new Set(descriptor.markers ?? (previousFinding ? [previousTone] : []))]
+          .filter(name => Object.hasOwn(statusDots, name));
         const code = (descriptor.code ?? day?.kode) || '—';
         const notes = (descriptor.notes || []).filter(Boolean);
         let marker = '';
@@ -154,9 +176,10 @@
           if (!notes.some(note => String(note).replace(/\.$/, '') === label)) notes.push(label);
         }
         if (notes.length) details.push([person.nama, person.nik, date, code, notes.join('\n')]);
-        return [code + marker, tone];
+        return [code + marker, tone, dots];
       });
-      rows.push(row(4 + index, [[person.nama, 'name'], [person.nik, 'nik'], ...dateCells]));
+      const height = dateCells.some(([, , dots]) => dots.length) ? 30 : 23;
+      rows.push(row(4 + index, [[person.nama, 'name'], [person.nik, 'nik'], ...dateCells], height));
     }
     const lastCol = columnName(days.length + 2);
     const freeze = '<pane xSplit="2" ySplit="3" topLeftCell="C4" activePane="bottomRight" state="frozen"/><selection pane="bottomRight" activeCell="C4" sqref="C4"/>';
@@ -166,10 +189,17 @@
   function legendSheet() {
     const rows = [row(1, [['Legenda absensi', 'title']], 31), row(2, [['Contoh', 'header'], ['Arti', 'header']])];
     for (const [tone, [label]] of Object.entries(tones)) {
-      rows.push(row(rows.length + 1, [[tone === 'unexamined' ? '—' : 'D', tone], [label, 'detail']]));
+      const code = tone === 'unexamined' ? '—' : tone === 'off' ? 'L' : 'D';
+      const dot = tone === 'off' ? 'normal' : tone;
+      const dots = Object.hasOwn(statusDots, dot) ? [dot] : [];
+      rows.push(row(rows.length + 1, [[code, tone, dots], [label, 'detail']], dots.length ? 30 : 23));
     }
-    rows.push(row(rows.length + 1, [['D · B', 'normal'], ['Tidak ikut briefing', 'detail']]));
-    rows.push(row(rows.length + 1, [['D · ?', 'normal'], ['Briefing belum dicatat', 'detail']]));
+    for (const [key, [label]] of Object.entries(statusDots)) {
+      if (Object.hasOwn(tones, key)) continue;
+      rows.push(row(rows.length + 1, [['', 'highlight-alert', [key]], [label, 'detail']]));
+    }
+    rows.push(row(rows.length + 1, [['D · B', 'highlight-alert'], ['Tidak ikut briefing', 'detail']]));
+    rows.push(row(rows.length + 1, [['D · ?', 'unexamined'], ['Briefing belum dicatat', 'detail']]));
     rows.push(row(rows.length + 1, [['', 'plain'], ['Lembar Rincian memuat keterangan tambahan tiap karyawan dan tanggal.', 'detail']]));
     return sheetXml({ columns: [[1, 1, 13], [2, 2, 78]], rows });
   }
