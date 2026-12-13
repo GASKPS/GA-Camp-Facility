@@ -8,9 +8,9 @@ function reader(message,onProgress=()=>{}){
  const promise=new Promise((resolve,reject)=>{
   finish=(err,data)=>{if(settled)return;settled=true;worker?.terminate();err?reject(err):resolve(data);};
   try{
-   worker=new Worker('absensi-worker.js?v=35.8.4');
+   worker=new Worker('absensi-worker.js?v=35.8.9');
    worker.onmessage=e=>{const m=e.data;if(m.type==='progress')onProgress(m.message);else if(m.type==='result')finish(null,m.result);else if(m.type==='error')finish(new Error(m.message));};
-   worker.onerror=()=>finish(new Error('Pembaca Excel belum dapat dimuat. Periksa berkas Portal GA 35.8.4.'));
+   worker.onerror=()=>finish(new Error('Pembaca Excel belum dapat dimuat. Periksa berkas Portal GA 35.8.9.'));
    worker.onmessageerror=()=>finish(new Error('Hasil pembacaan Excel tidak dapat diterima.'));
    worker.postMessage(message);
   }catch(e){finish(new Error('Pembaca Excel belum tersedia di browser ini. Gunakan browser terbaru melalui HTTPS.'));}
@@ -36,7 +36,7 @@ async function updatePeriod(office,month,active,mutate){
  }
 }
 const calendar=(office,month)=>A.rpc('absensi358_halaman',{p_office:office,p_bulan:month+'-01',p_filter:'semua',p_q:'',p_halaman:0});
-const history=(employee,month,filter,page)=>A.rpc('absensi358_riwayat',{p_karyawan:employee,p_bulan:month?month+'-01':null,p_filter:filter,p_halaman:page});
-const periodHistory=(employee,month)=>A.rpc('absensi3584_riwayat_periode',{p_karyawan:employee,p_bulan:month?month+'-01':null});
-g.AbsensiStore=Object.freeze({reader,openPeriod,updatePeriod,calendar,history,periodHistory});
+const reviews=(office,month)=>A.rpc('absensi3589_buka_tinjauan',{p_office:office,p_bulan:month+'-01'});
+const markReview=(office,date,nik,fingerprint)=>A.rpc('absensi3589_catat_tinjauan',{p_office:office,p_tgl:date,p_nik:nik,p_sidik:fingerprint},true);
+g.AbsensiStore=Object.freeze({reader,openPeriod,updatePeriod,calendar,reviews,markReview});
 })(window);

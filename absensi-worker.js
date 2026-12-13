@@ -1,6 +1,6 @@
 /* Local worker: the original files never go to Supabase. */
 'use strict';
-importScripts('vendor/xlsx.full.min.js','absensi-domain.js?v=35.8.4');
+importScripts('vendor/xlsx.full.min.js','absensi-domain.js?v=35.8.9');
 let running=false;
 self.onmessage=async e=>{
  if(running)return;

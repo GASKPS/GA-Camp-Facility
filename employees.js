@@ -93,13 +93,6 @@
   }
   function selectDetailTab(name) {
     if (!detail?.person || !detailCurrent(detail)) return;
-    const canViewHistory = !!window.AbsensiUI?.canViewHistory?.();
-    $('employee-detail-absensi-tab').hidden = !canViewHistory;
-    if (!canViewHistory) {
-      detailPanel('absensi').replaceChildren();
-      detail.historyMounted = false;
-      if (name === 'absensi') name = 'profile';
-    }
     detail.tab = name;
     for (const button of detailTabs) {
       const selected = button.dataset.employeeDetailTab === name;
@@ -108,10 +101,6 @@
       $(button.getAttribute('aria-controls')).hidden = !selected;
     }
     if (name === 'devices' && detail.assets === 'idle') loadEmployeeAssets(detail);
-    if (name === 'absensi' && !detail.historyMounted) {
-      window.AbsensiUI.mountHistory(detailPanel('absensi'), detail.person, { expanded: true });
-      detail.historyMounted = true;
-    }
   }
   async function loadEmployeeAssets(state) {
     if (!detailCurrent(state) || state.assets === 'loading') return;
@@ -143,7 +132,7 @@
   }
   async function showEmployee(id, tab = 'profile') {
     if (!id || !A.profile || location.hash !== '#karyawan') return;
-    const state = { id, access: accessKey(), person: null, tab, assets: 'idle', assetRequest: 0, historyMounted: false };
+    const state = { id, access: accessKey(), person: null, tab, assets: 'idle', assetRequest: 0 };
     detail = state;
     clearEmployeeDetail();
     setDetailFeedback('Memuat data karyawan…');
@@ -170,7 +159,7 @@
     if (tab) selectDetailTab(tab.dataset.employeeDetailTab);
   });
   $('employee-detail-tabs').addEventListener('keydown', event => {
-    const tabs = detailTabs.filter(button => !button.hidden), index = tabs.indexOf(event.target);
+    const tabs = detailTabs, index = tabs.indexOf(event.target);
     if (index < 0 || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
     const next = event.key === 'Home' ? tabs[0] : event.key === 'End' ? tabs.at(-1) :
       tabs[(index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
