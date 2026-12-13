@@ -19,11 +19,11 @@ const filterLegend={
  istirahat:[['late','Terlambat kembali istirahat'],['highlight-alert','Finger istirahat kosong']]
 };
 const highlights={
- late:{label:'Terlambat masuk',tone:'late',matches:flags=>!!(flags&1)},
- 'one-missing':{label:'Live Attendance kosong',tone:'highlight-alert',matches:flags=>(flags&6)===2||(flags&6)===4},
- missing:{label:'IN dan OUT kosong',tone:'highlight-alert',matches:flags=>(flags&6)===6},
- break:{label:'Terlambat kembali istirahat',tone:'late',matches:flags=>!!(flags&8)},
- briefing:{label:'Tidak ikut briefing',tone:'highlight-alert',matches:(flags,briefing)=>briefing==='absent'}
+ late:{label:'Terlambat masuk',matches:flags=>!!(flags&1)},
+ 'one-missing':{label:'Live Attendance kosong',matches:flags=>(flags&6)===2||(flags&6)===4},
+ missing:{label:'IN dan OUT kosong',matches:flags=>(flags&6)===6},
+ break:{label:'Terlambat kembali istirahat',matches:flags=>!!(flags&8)},
+ briefing:{label:'Tidak ikut briefing',matches:(flags,briefing)=>briefing==='absent'}
 };
 const nikKey=nik=>String(nik??'').trim().toUpperCase();
 const monthText=m=>/^\d{4}-\d{2}$/.test(m)?D.monthNames[Number(m.slice(5))-1]+' '+m.slice(0,4):'Pilih bulan';
@@ -39,15 +39,15 @@ const fileRange=(kind,title)=>kind==='roster'?'':`<div class="abs-file-range" id
 function legend(view,selected){
  const dot=(tone,label,marker=false)=>`<span><i class="abs-dot${marker?' abs-legend-marker':''} abs-${tone}" aria-hidden="true"></i>${label}</span>`;
  const briefingLabel='<span><b class="abs-briefing-mark" aria-hidden="true">B</b>Tidak ikut briefing</span>';
- if(view==='semua'&&!selected.length){
+ if(selected.length){
+  const active=selected.map(choice=>dot('highlight-alert',choice==='one-missing'?'Satu catatan Live Attendance kosong':highlights[choice].label));
+  return active.join('')+dot('neutral','Tanggal lain')+briefingLabel;
+ }
+ if(view==='semua'){
   return dot('highlight-alert','Ada temuan')+legendItems.map(([tone,label])=>dot(tone,label,true)).join('')+briefingLabel;
  }
- const active=selected.length?selected.map(choice=>{
-  const {tone,label}=highlights[choice];
-  return [tone,choice==='one-missing'?'Satu catatan Live Attendance kosong':label];
- }):filterLegend[view];
  const base=[['normal','Sesuai roster'],['unexamined','Belum diperiksa'],['neutral','Status lain']];
- return active.concat(base).map(([tone,label])=>dot(tone,label)).join('')+briefingLabel;
+ return filterLegend[view].concat(base).map(([tone,label])=>dot(tone,label)).join('')+briefingLabel;
 }
 root.innerHTML=`
  <p class="abs-notice" id="abs-access" hidden role="status"></p>
@@ -397,19 +397,23 @@ function dayLabel(date,row){
 }
 function dayPresentation(row,view='semua',choices=[]){
  const flags=row?.diperiksa?row.flags||0:0;
- const briefing=briefingFor(row),hasFinding=!!flags||briefing==='absent';
+ const briefing=briefingFor(row);
+ if(choices.length){
+  const matches=choices.filter(choice=>highlights[choice].matches(flags,briefing));
+  return {tone:matches.length?'highlight-alert':'neutral',markers:[],matches,briefing};
+ }
+ const hasFinding=!!flags||briefing==='absent';
  const ordinary=!row?.diperiksa||pendingSources(row).length?'unexamined':D.kindOf(row.kode)==='off'?'off':'normal';
- if(view==='semua'&&!choices.length){
+ if(view==='semua'){
   const markers=flagEntries(flags);
   if(row&&(!markers.length||ordinary==='unexamined'))markers.push(ordinary==='off'?'normal':ordinary);
   return {tone:hasFinding?'highlight-alert':ordinary,markers,matches:[],briefing};
  }
- const matches=choices.filter(choice=>highlights[choice].matches(flags,briefing));
  const subset=flags&(filterFlags[view]||0);
- const red=(subset&(filterFlags.kosong|filterFlags.perlu))||matches.some(choice=>highlights[choice].tone==='highlight-alert');
- const orange=(subset&(1|8))||matches.length;
+ const red=subset&(filterFlags.kosong|filterFlags.perlu);
+ const orange=subset&(1|8);
  const tone=red?'highlight-alert':orange?'late':hasFinding&&ordinary!=='unexamined'?'neutral':ordinary;
- return {tone,markers:[],matches,briefing};
+ return {tone,markers:[],matches:[],briefing};
 }
 function dayContent(row,view,choices){
  const {tone:primary,markers:categoryDots,matches,briefing}=dayPresentation(row,view,choices);
@@ -434,12 +438,13 @@ function renderCalendar(keepScroll=false){
   return;
  }
  const days=D.monthDays(month());
+ const emptyTone=dayPresentation(null,filter,selectedHighlights).tone;
  const head=days.map(date=>`<th scope="col"${weekday(date)===0?' class="abs-weekend"':''}><strong>${Number(date.slice(8))}</strong><small>${weekdays[weekday(date)]}</small></th>`).join('');
  const body=visible.map((person,index)=>{
   const byDate=new Map(person.hari.map(row=>[row.tgl,row]));
   const cells=days.map(date=>{
    const row=byDate.get(date);
-   if(!row)return '<td><span class="abs-day abs-unexamined" title="Belum diperiksa">—</span></td>';
+   if(!row)return `<td><span class="abs-day abs-${emptyTone}" title="Belum diperiksa">—</span></td>`;
    const {primary,markers,briefingMark,matchAttr}=dayContent(row,filter,selectedHighlights),label=e(dayLabel(date,row));
    return `<td><button type="button" class="abs-day abs-${primary}" data-abs-person-row="${index}" data-abs-day="${e(date)}"${matchAttr} aria-label="${label}" title="${label}"><span class="abs-day-code">${e(row.kode||'—')}${briefingMark}</span>${markers}</button></td>`;
   }).join('');
