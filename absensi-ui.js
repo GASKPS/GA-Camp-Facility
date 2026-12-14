@@ -6,12 +6,16 @@ if(!root)return;
 const icon=n=>n==='upload'||n==='chevron-down'?'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+(n==='upload'?'M12 16V3M7 8l5-5 5 5M4 16v5h16v-5':'m6 9 6 6 6-6')+'"/></svg>':U.icon(n);
 const fileKinds=[['roster','Roster','NIK, nama, kode roster, ID mesin (opsional)'],['live','Live Attendance','Employee No., Date, Time, In/Out'],['finger','Finger istirahat','Employee No., Date, Time']];
 const sources=['live','finger'];
-const timeLimits=[['batasD','abs-time-d',D.cfg.day],['batasN','abs-time-n',D.cfg.night],['batasFinger','abs-time-finger',D.cfg.breakEnd]];
+const timeLimits=[
+ ['batasD','abs-time-d',D.cfg.day],['batasN','abs-time-n',D.cfg.night],
+ ['batasFinger','abs-time-finger',D.breakWindow('D').end],['batasFingerN','abs-time-finger-n',D.breakWindow('N').end]
+];
+const manualCodeChoices=['D','N',...D.offCodes];
 const weekdays=['Min','Sen','Sel','Rab','Kam','Jum','Sab'];
 const weekday=date=>new Date(date+'T00:00:00Z').getUTCDay();
 const filterFlags={perlu:48,terlambat:1,kosong:6,istirahat:24};
 const legendItems=[
- ['late','Terlambat masuk'],['one-missing','Satu catatan LA kosong'],['missing','IN dan OUT kosong'],['break','Terlambat kembali istirahat'],
+ ['late','Terlambat masuk'],['one-missing','Satu catatan Live Attendance kosong'],['missing','IN dan OUT kosong'],['break','Terlambat kembali istirahat'],
  ['review','Perlu dicek'],['normal','Sesuai roster'],['unexamined','Belum diperiksa']
 ];
 const filterLegend={
@@ -21,7 +25,7 @@ const filterLegend={
 };
 const highlights={
  late:{label:'Terlambat masuk',source:'live',matches:flags=>!!(flags&1)},
- 'one-missing':{label:'Live Attendance kosong',source:'live',matches:flags=>(flags&6)===2||(flags&6)===4},
+ 'one-missing':{label:'Satu catatan Live Attendance kosong',source:'live',matches:flags=>(flags&6)===2||(flags&6)===4},
  missing:{label:'IN dan OUT kosong',source:'live',matches:flags=>(flags&6)===6},
  break:{label:'Terlambat kembali istirahat',source:'finger',matches:flags=>!!(flags&24)},
  briefing:{label:'Tidak ikut briefing',source:'briefing',matches:(flags,briefing)=>briefing==='absent'}
@@ -43,7 +47,7 @@ function legend(view,selected){
  if(selected.length){
   const active=selected.flatMap(choice=>choice==='break'
    ?[dot('highlight-alert','Finger istirahat kosong'),dot('late','Terlambat kembali istirahat')]
-   :[dot('highlight-alert',choice==='one-missing'?'Satu catatan Live Attendance kosong':highlights[choice].label)]);
+   :[dot('highlight-alert',highlights[choice].label)]);
   return active.join('')+dot('unexamined','Data terkait belum diperiksa')+dot('neutral','Tanggal lain')+briefingLabel;
  }
  if(view==='semua'){
@@ -51,6 +55,10 @@ function legend(view,selected){
  }
  const base=[['normal','Sesuai roster'],['unexamined','Belum diperiksa'],['neutral','Status lain']];
  return filterLegend[view].concat(base).map(([tone,label])=>dot(tone,label)).join('')+briefingLabel;
+}
+function fingerRule(kind,id){
+ const {start,end,last}=D.breakWindow(kind),label='Batas kembali istirahat · Shift '+kind;
+ return `<div class="abs-rule-break"><label><span>${label}</span><input id="${id}" type="time" step="1" min="${D.timeText(start,true)}" max="${D.timeText(last,true)}" required value="${D.timeText(end,true)}" aria-describedby="${id}-window"></label><small id="${id}-window">Rentang scan ${D.timeText(start,true)}–${D.timeText(last,true)} WIT</small></div>`;
 }
 root.innerHTML=`
  <p class="abs-notice" id="abs-access" hidden role="status"></p>
@@ -65,7 +73,7 @@ root.innerHTML=`
    <button type="button" class="button button-secondary abs-toggle" id="abs-toggle-upload" aria-expanded="false" aria-controls="abs-import-body">${icon('upload')} Unggah file ${icon('chevron-down')}</button>
   </div>
   <div id="abs-import-body" hidden>
-   <div class="abs-rules"><div class="abs-rule-title"><strong>Batas jam masuk</strong><small>Lewat dari jam ini = terlambat</small></div><label><span>Shift D</span><input id="abs-time-d" type="time" step="1" required value="07:01:00"></label><label><span>Shift N</span><input id="abs-time-n" type="time" step="1" required value="13:00:00"></label><div class="abs-rule-break"><label><span>Batas kembali istirahat · Shift D</span><input id="abs-time-finger" type="time" step="1" min="13:00:00" max="17:00:00" required value="13:30:00" aria-describedby="abs-finger-window"></label><small id="abs-finger-window">Rentang scan 13:00:00–17:00:00 WIT</small></div></div>
+   <div class="abs-rules"><div class="abs-rule-title"><strong>Batas jam masuk</strong><small>Lewat dari jam ini = terlambat</small></div><label><span>Shift D</span><input id="abs-time-d" type="time" step="1" required value="07:01:00"></label><label><span>Shift N</span><input id="abs-time-n" type="time" step="1" required value="13:00:00"></label>${fingerRule('D','abs-time-finger')}${fingerRule('N','abs-time-finger-n')}</div>
    <div class="abs-files">${fileKinds.map(([kind,title,desc])=>`<article class="abs-file"><div class="abs-file-head"><div><h3>${title}</h3><p>${desc}</p></div><button type="button" class="abs-link abs-template" data-abs-template="${kind}" aria-label="Unduh template ${title}">${icon('download')}<span>Template</span></button></div><label class="abs-file-pick" for="abs-file-${kind}">${icon('upload')}<span id="abs-filename-${kind}">Pilih file .xlsx / .csv</span><input type="file" id="abs-file-${kind}" accept=".xlsx,.csv" aria-label="Pilih file ${title}"></label>${fileRange(kind,title)}</article>`).join('')}</div>
    <div class="abs-import-actions"><div><p>Unggah roster untuk memulai. Live Attendance dan Finger bisa diunggah bertahap.</p><small>Isi cakupan jika file juga mencakup tanggal tanpa scan, atau kosongkan untuk memakai tanggal yang terbaca. Maksimal 40 MB per file.</small></div><button type="button" id="abs-start" class="button button-primary">${icon('search')} Periksa absensi</button></div>
   </div>
@@ -128,9 +136,17 @@ briefingDialog.innerHTML=`
 document.body.append(briefingDialog);
 
 let key='',epoch=0,listRequest=0,officeRequest=0,filter='semua',selectedHighlights=[],offices=[],initialized=false;
-let busy=false,loaded=false,reviewReady=false,reader=null,period=null,legacy=null,people=[],visible=[],detail=null,briefing=null;
-const reviews=new Map();
+let busy=false,loaded=false,reviewReady=false,codesReady=false,reader=null,period=null,legacy=null,people=[],visible=[],detail=null,briefing=null;
+const reviews=new Map(),codeRows=new Map();
 const reviewKey=(nik,date)=>JSON.stringify([nikKey(nik),date]);
+const rosterKey=(nik,date)=>nikKey(nik)+'\u001f'+date;
+const activeCodes=(entries=codeRows.values())=>new Map([...entries].filter(entry=>entry.kode!==null).map(entry=>[rosterKey(entry.nik,entry.tgl),entry.kode]));
+const optionalSchema=err=>{if(err.code==='PGRST202')return null;throw err;};
+function setCodes(entries){
+ codeRows.clear();
+ codesReady=entries!==null;
+ for(const entry of entries||[])codeRows.set(rosterKey(entry.nik,entry.tgl),entry);
+}
 const identity=()=>{const p=A.profile;return p?JSON.stringify([p.id,p.peran,p.office_id,p.aktif,p.akses_portal,A.preview]):'';};
 const allowed=()=>!!A.profile&&A.canWrite()&&!A.preview;
 const routeActive=()=>location.hash==='#absensi'&&allowed();
@@ -209,9 +225,11 @@ function layoutControls(){
  $('abs-briefing').disabled=uploadLocked||!period?.roster;
  $('abs-export').disabled=locked||!loaded||!people.length;
  $('abs-pdf').disabled=locked||!loaded||!people.length||!selectedHighlights.length;
+ if(detail?.row&&dialog.open)dialog.querySelectorAll('#abs-detail-review,#abs-code-edit,#abs-code-form button,#abs-code-form input')
+  .forEach(control=>control.disabled=locked);
 }
 function resetCalendar(text='Belum ada hasil pemeriksaan.'){
- period=null;legacy=null;people=[];visible=[];loaded=false;reviewReady=false;reviews.clear();
+ period=null;legacy=null;people=[];visible=[];loaded=false;reviewReady=false;reviews.clear();setCodes(null);
  const wrap=$('abs-calendar-content');
  wrap.removeAttribute('aria-busy');
  wrap.innerHTML=empty(text);
@@ -298,17 +316,26 @@ function handleRoute(){
  clearTransient();
  for(const id of ['abs-toggle-stats','abs-toggle-upload'])toggle($(id),false);
 }
+function legacyDay(old,nik){
+ const originalKind=D.kindOf(old.kode),kode=codeRows.get(rosterKey(nik,old.tgl))?.kode??old.kode;
+ const kind=D.kindOf(kode),working=kind==='D'||kind==='N',sourceWorking=originalKind==='D'||originalKind==='N';
+ const live_covered=working&&sourceWorking&&!!old.diperiksa;
+ const finger_covered=kind==='D'&&originalKind==='D'&&!!old.diperiksa;
+ const legacyRow={...old,kode,kode_roster:old.kode,live_covered,finger_covered,
+  diperiksa:working?live_covered||finger_covered:old.diperiksa,
+  masuk:live_covered?old.masuk:null,pulang:live_covered?old.pulang:null,finger:finger_covered?old.finger:null,
+  batas_masuk:working?(kind===originalKind?old.batas_masuk:kind==='D'?D.cfg.day:D.cfg.night):null,
+  batas_finger:working?D.fingerLimit(null,kind):null};
+ return {...legacyRow,flags:D.flags(legacyRow)};
+}
 function combineRow(row,old){
- if(!row){
-  if(!old?.diperiksa)return old;
-  const legacyRow={...old,live_covered:true,finger_covered:true,batas_finger:D.kindOf(old.kode)==='D'?D.fingerLimit(old.batas_finger):null};
-  return {...legacyRow,flags:D.flags(legacyRow)};
- }
- if(!old?.diperiksa||nikKey(row.kode)!==nikKey(old.kode))return row;
+ const kind=D.kindOf(row.kode),originalKind=D.kindOf(old?.kode);
+ if(!old?.diperiksa||nikKey(row.kode_roster)!==nikKey(old.kode)||(kind!=='D'&&kind!=='N')||(originalKind!=='D'&&originalKind!=='N'))return row;
  const earliest=(a,b)=>a==null?b:b==null?a:Math.min(a,b);
  const latest=(a,b)=>a==null?b:b==null?a:Math.max(a,b);
- const combined={...row,diperiksa:true,live_covered:true,finger_covered:true,
-  masuk:earliest(row.masuk,old.masuk),pulang:latest(row.pulang,old.pulang),finger:earliest(row.finger,old.finger),
+ const legacyFinger=kind==='D'&&originalKind==='D';
+ const combined={...row,diperiksa:true,live_covered:true,finger_covered:row.finger_covered||legacyFinger,
+  masuk:earliest(row.masuk,old.masuk),pulang:latest(row.pulang,old.pulang),finger:legacyFinger?earliest(row.finger,old.finger):row.finger,
   batas_masuk:row.batas_masuk??old.batas_masuk};
  combined.flags=D.flags(combined);
  return combined;
@@ -327,17 +354,19 @@ function markBriefing(row,dataset){
  };
 }
 function applyReview(row,nik){
+ const versi_kode=codeRows.get(rosterKey(nik,row.tgl))?.versi;
+ if(versi_kode)row={...row,versi_kode};
  const fingerprint=D.reviewFingerprint(row);
  return {...row,ditinjau:!!fingerprint&&reviews.get(reviewKey(nik,row.tgl))===fingerprint};
 }
 function buildPeople(){
  const oldPeople=legacy?.data||[];
  if(!period?.roster)return oldPeople.map(person=>{
-  const hari=person.hari.map(row=>applyReview(combineRow(null,row),person.nik));
+  const hari=person.hari.map(row=>applyReview(legacyDay(row,person.nik),person.nik));
   return {...person,hari,temuan:hari.filter(day=>day.flags).length};
  });
  const previous=new Map(oldPeople.map(p=>[nikKey(p.nik),{...p,days:new Map(p.hari.map(row=>[row.tgl,row]))}]));
- const {rows}=D.evaluatePeriod(period),byNik=new Map();
+ const {rows}=D.evaluatePeriod(period,activeCodes()),byNik=new Map();
  for(const person of period.roster.people){
   const nik=nikKey(person.nik),old=previous.get(nik);
   byNik.set(nik,{...person,nama:person.nama||old?.nama||nik,hari:[],temuan:0});
@@ -362,7 +391,7 @@ function showCalendar(payload,keepScroll=false){
  renderCalendar(keepScroll);
  layoutControls();
 }
-async function loadCalendar(){
+async function loadCalendar(keepScroll=false){
  if(!routeActive())return;
  if(!busy)refreshMonthBounds();
  if(!office()||!month()){resetCalendar('Pilih office dan bulan untuk menampilkan hasil.');return;}
@@ -371,17 +400,20 @@ async function loadCalendar(){
  loaded=false;layoutControls();
  $('abs-calendar-content').setAttribute('aria-busy','true');
  try{
-  const [opened,old,readReviews]=await Promise.all([
+  const [opened,old,readReviews,readCodes]=await Promise.all([
    S.openPeriod(selectedOffice,selectedMonth),S.calendar(selectedOffice,selectedMonth),
-   S.reviews(selectedOffice,selectedMonth).catch(err=>{if(err.code==='PGRST202')return null;throw err;})
+   S.reviews(selectedOffice,selectedMonth).catch(optionalSchema),
+   S.codes(selectedOffice,selectedMonth).catch(optionalSchema)
   ]);
   if(!active())return;
   legacy=old;
   reviews.clear();
   reviewReady=readReviews!==null;
   for(const receipt of readReviews||[])reviews.set(reviewKey(receipt.nik,receipt.tgl),receipt.sidik);
-  showCalendar(opened);
-  if(!reviewReady)message('Jalankan SQL Absensi 35.8.9 untuk menandai hasil yang sudah ditinjau.','warning');
+  setCodes(readCodes);
+  showCalendar(opened,keepScroll);
+  if(!codesReady)message('Jalankan SQL Absensi bagian 14 untuk mengubah kode roster.','warning');
+  else if(!reviewReady)message('Jalankan SQL Absensi bagian 13 untuk menandai hasil yang sudah ditinjau.','warning');
  }catch(err){
   if(active())resetCalendar(missingMigration(err));
  }finally{
@@ -398,7 +430,7 @@ function pendingSources(row){
  const kind=D.kindOf(row?.kode);
  const pending=[];
  if((kind==='D'||kind==='N')&&row.live_covered===false)pending.push('Live Attendance belum diperiksa.');
- if(kind==='D'&&row.finger_covered===false)pending.push('Finger belum diperiksa.');
+ if((kind==='D'||kind==='N')&&row.finger_covered===false)pending.push('Finger belum diperiksa.');
  return pending;
 }
 function flagEntries(flags){
@@ -429,7 +461,7 @@ function dayLabel(date,row){
 function missingSource(row,source,briefing){
  const kind=D.kindOf(row?.kode);
  if(source==='live')return (kind==='D'||kind==='N')&&row.live_covered===false;
- if(source==='finger')return kind==='D'&&row.finger_covered===false;
+ if(source==='finger')return (kind==='D'||kind==='N')&&row.finger_covered===false;
  return briefing==='unrecorded';
 }
 function selectedFindings(row,choices){
@@ -501,7 +533,8 @@ function renderCalendar(keepScroll=false){
 function uploadSettings(files){
  const limits=readLimits();
  if(limits.batasD===null||limits.batasN===null)throw new Error('Isi batas jam masuk shift D dan N.');
- if(!D.validFingerLimit(limits.batasFinger))throw new Error('Batas kembali istirahat harus antara 13:00:00 dan 17:00:00 WIT.');
+ if(!D.validFingerLimit(limits.batasFinger,'D'))throw new Error('Batas kembali istirahat Shift D harus antara 13:00:00 dan 17:00:00 WIT.');
+ if(!D.validFingerLimit(limits.batasFingerN,'N'))throw new Error('Batas kembali istirahat Shift N harus antara 18:00:00 dan 21:00:00 WIT.');
  const coverage={};
  for(const source of sources){
   if(!files[source])continue;
@@ -529,13 +562,17 @@ async function runUpload(){
    return parsed.period;
   });
   if(!active())return;
+  const readCodes=await S.codes(selectedOffice,selectedMonth).catch(err=>err.code==='PGRST202'?null:undefined);
+  if(!active())return;
+  if(readCodes!==undefined)setCodes(readCodes);
   showCalendar(opened,true);
   setFilesEmpty();
   const additions=sources.map(source=>stats?.[source]).filter(Boolean);
   const added=additions.reduce((sum,item)=>sum+item.added,0);
   const duplicates=additions.reduce((sum,item)=>sum+item.duplicates,0);
   const detail=additions.length?' '+num(added)+' scan baru'+(duplicates?', '+num(duplicates)+' scan sudah ada':'')+'.':'';
-  message('Kalender diperbarui.'+detail,'success');
+  const reloadHint=readCodes===undefined?' Muat ulang kalender untuk memeriksa perubahan kode terbaru.':'';
+  message('Kalender diperbarui.'+detail+reloadHint,reloadHint?'warning':'success');
  }catch(err){
   if(active()&&!err.stale){
    if(err.code==='RPC_TIMEOUT')await loadCalendar();
@@ -612,7 +649,7 @@ async function downloadReport(){
 }
 function briefingInput(){
  const date=$('abs-briefing-date').value;
- const eligible=date<=D.today()&&date.startsWith(month()+'-')?D.briefingEligible(period,date):[];
+ const eligible=date<=D.today()&&date.startsWith(month()+'-')?D.briefingEligible(period,date,activeCodes()):[];
  const record=period?.briefing?.[date]||null;
  const selected=new Map(eligible.filter(row=>record?.absent.includes(row.nik)).map(row=>[row.nik,record?.notes?.[row.nik]||'']));
  briefing={date,eligible,selected,record};
@@ -663,8 +700,9 @@ async function submitBriefing(all){
  busy=true;layoutControls();renderBriefing();
  showNotice($('abs-briefing-error'),'','error');
  try{
-  const opened=await S.updatePeriod(selectedOffice,selectedMonth,active,previous=>{
-   const eligible=new Set(D.briefingEligible(previous,edit.date).map(row=>row.nik));
+  const opened=await S.updatePeriod(selectedOffice,selectedMonth,active,async previous=>{
+   const freshCodes=await S.codes(selectedOffice,selectedMonth).catch(optionalSchema);
+   const eligible=new Set(D.briefingEligible(previous,edit.date,activeCodes(freshCodes||[])).map(row=>row.nik));
    if(!eligible.size||absent.some(nik=>!eligible.has(nik)))throw Object.assign(new Error('Roster berubah. Pilih kembali karyawan shift pagi.'),{code:'BRIEFING_CHANGED'});
    if(JSON.stringify(previous?.briefing?.[edit.date]||null)!==JSON.stringify(edit.record))throw Object.assign(new Error('Briefing tanggal ini sudah diperbarui. Periksa catatan terbaru.'),{code:'BRIEFING_CHANGED'});
    return {...previous,briefing:{...previous.briefing,[edit.date]:{absent,notes}}};
@@ -712,10 +750,78 @@ function renderPerson(focusDate){
  if(focusDate)[...dialog.querySelectorAll('[data-abs-month-day]')].find(b=>b.dataset.absMonthDay===focusDate)?.focus();
 }
 function openDay(person,row,options={}){
- detail={key:identity(),office:office(),month:row.tgl.slice(0,7),person,row,back:!!options.back,view:options.view,choices:options.choices};
+ detail={key:identity(),office:office(),month:row.tgl.slice(0,7),person,row,back:!!options.back,view:options.view,choices:options.choices,
+  editing:false,historyOpen:false,historyLoading:false,historyEntries:null,historyError:''};
  renderDay();
  if(!dialog.open)U.openDialog(dialog.id);
  else if(options.back)$('abs-detail-back').focus();
+}
+function codeControls(){
+ if(!codesReady)return '';
+ const {person,row,editing,historyOpen}=detail;
+ const overridden=codeRows.get(rosterKey(person.nik,row.tgl))?.kode!=null;
+ return `<div class="abs-code-tools">
+  ${writable()?`<button type="button" id="abs-code-edit" class="button button-secondary" aria-expanded="${editing}" aria-controls="abs-code-form"${busy?' disabled':''}>Ubah kode roster</button>`:''}
+  <button type="button" id="abs-code-history-toggle" class="button button-secondary" aria-expanded="${historyOpen}" aria-controls="abs-code-history">Riwayat perubahan kode</button>
+ </div>
+ ${overridden?`<p class="abs-meta abs-code-original">Kode dari roster: ${e(row.kode_roster||'—')}</p>`:''}
+ ${writable()?`<form id="abs-code-form" class="abs-code-form"${editing?'':' hidden'}>
+  <div class="field"><label for="abs-code-value">Kode pengganti</label><input id="abs-code-value" list="abs-code-options" maxlength="24" autocomplete="off" spellcheck="false" required value="${e(row.kode)}"${busy?' disabled':''}>
+   <datalist id="abs-code-options">${[...new Set([row.kode,...manualCodeChoices])].filter(code=>code&&D.kindOf(code)!=='unknown').map(code=>`<option value="${e(code)}"></option>`).join('')}</datalist>
+  </div>
+  <button type="submit" id="abs-code-save" class="button button-primary"${busy?' disabled':''}>Simpan kode</button>
+  ${overridden?`<button type="button" id="abs-code-restore" class="button button-secondary"${busy?' disabled':''}>Gunakan kode roster</button>`:''}
+ </form>`:''}
+ <p id="abs-code-feedback" class="abs-notice" role="status" hidden></p>
+ <section id="abs-code-history" class="abs-code-history" aria-labelledby="abs-code-history-toggle"${historyOpen?'':' hidden'}></section>`;
+}
+const historyTime=new Intl.DateTimeFormat('en-GB',{
+ timeZone:'Asia/Jayapura',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'
+});
+function historyTimeText(value){
+ const time=new Date(value);
+ if(!value||!Number.isFinite(time.valueOf()))return '—';
+ const parts=Object.fromEntries(historyTime.formatToParts(time).map(part=>[part.type,part.value]));
+ return parts.day+'/'+parts.month+'/'+parts.year+' · '+parts.hour+':'+parts.minute+':'+parts.second+' WIT';
+}
+function renderCodeHistory(){
+ const list=$('abs-code-history');
+ if(!list||!detail?.historyOpen)return;
+ const {historyLoading,historyError,historyEntries}=detail;
+ list.setAttribute('aria-busy',String(historyLoading));
+ if(historyLoading)list.innerHTML='<p class="abs-meta" role="status">Memuat riwayat…</p>';
+ else if(historyError)list.innerHTML=`<p class="abs-meta" role="status">${e(historyError)}</p><button id="abs-code-history-retry" type="button" class="abs-link">Coba lagi</button>`;
+ else if(!historyEntries?.length)list.innerHTML='<p class="abs-meta">Belum ada perubahan kode untuk tanggal ini.</p>';
+ else list.innerHTML=`<ol>${historyEntries.map(item=>`<li><strong>${e(item.kode_lama||'—')} → ${e(item.kode_baru||'—')}</strong><span>${e(item.akun||'Akun Portal')} · ${e(historyTimeText(item.waktu))}</span>${item.aksi==='pulihkan'?'<small>Menggunakan kode roster</small>':''}</li>`).join('')}</ol>`;
+}
+async function loadCodeHistory(opened){
+ if(opened.historyLoading||!detailValid()||detail!==opened)return;
+ opened.historyLoading=true;opened.historyError='';
+ renderCodeHistory();
+ try{
+  opened.historyEntries=await S.codeHistory(opened.office,opened.row.tgl,nikKey(opened.person.nik));
+ }catch(err){
+  opened.historyError=err.message||'Riwayat perubahan kode belum dapat dimuat.';
+ }finally{
+  opened.historyLoading=false;
+  if(detail===opened&&dialog.open&&detailValid())renderCodeHistory();
+ }
+}
+function toggleCodeHistory(){
+ detail.historyOpen=!detail.historyOpen;
+ $('abs-code-history-toggle').setAttribute('aria-expanded',String(detail.historyOpen));
+ $('abs-code-history').hidden=!detail.historyOpen;
+ if(!detail.historyOpen)return;
+ if(detail.historyEntries===null)loadCodeHistory(detail);
+ else renderCodeHistory();
+}
+function toggleCodeEditor(){
+ if(busy||!writable())return;
+ detail.editing=!detail.editing;
+ $('abs-code-form').hidden=!detail.editing;
+ $('abs-code-edit').setAttribute('aria-expanded',String(detail.editing));
+ showNotice($('abs-code-feedback'));
+ if(detail.editing){$('abs-code-value').focus();$('abs-code-value').select();}
 }
 function renderDay(){
  if(!detailValid()||!detail.row)return;
@@ -732,10 +838,57 @@ function renderDay(){
  $('abs-detail-review').disabled=busy;
  $('abs-detail-body').innerHTML=`
   <div class="abs-detail-head"><div><span class="abs-meta">Kode roster</span><strong class="abs-code">${e(row.kode||'—')}</strong></div><div class="abs-detail-state"><span class="abs-pill">${status}</span><span id="abs-detail-reviewed" class="abs-pill abs-pill-saved"${row.ditinjau?'':' hidden'}>Sudah ditinjau</span></div></div>
-  ${working?`<dl class="abs-detail-times"><div><dt>Live masuk</dt><dd>${D.timeText(row.masuk,true)}</dd><small>${row.live_covered===false?'Belum diperiksa':'Batas '+D.timeText(row.batas_masuk,true)}</small></div><div><dt>Live pulang</dt><dd>${D.timeText(row.pulang,true)}</dd><small>${row.live_covered===false?'Belum diperiksa':'Scan terakhir'}</small></div><div><dt>Finger istirahat</dt><dd>${kind==='D'?D.timeText(row.finger,true):'—'}</dd><small>${kind==='D'?(row.finger_covered===false?'Belum diperiksa':'Batas '+D.timeText(D.fingerLimit(row.batas_finger),true)):'Khusus shift D'}</small></div></dl>`:''}
+  ${codeControls()}
+  ${working?`<dl class="abs-detail-times"><div><dt>Live masuk</dt><dd>${D.timeText(row.masuk,true)}</dd><small>${row.live_covered===false?'Belum diperiksa':'Batas '+D.timeText(row.batas_masuk,true)}</small></div><div><dt>Live pulang</dt><dd>${D.timeText(row.pulang,true)}</dd><small>${row.live_covered===false?'Belum diperiksa':'Scan terakhir'}</small></div><div><dt>Finger istirahat</dt><dd>${D.timeText(row.finger,true)}</dd><small>${row.finger_covered===false?'Belum diperiksa':'Batas '+D.timeText(D.fingerLimit(row.batas_finger,kind),true)}</small></div></dl>`:''}
   <div class="abs-detail-notes"><h3>Hasil pemeriksaan</h3><ul>${notes.map((note,index)=>`<li class="abs-note-${tones[index]||'default'}">${e(note)}</li>`).join('')}</ul></div>
   ${briefingNotes.length?`<div class="abs-detail-notes"><h3>Briefing</h3><ul><li class="${row.briefing==='absent'?'abs-note-review':''}">${e(briefingNotes[0])}</li></ul></div>`:''}
   <p id="abs-detail-review-error" class="abs-notice" role="status" hidden></p>`;
+ renderCodeHistory();
+}
+function refreshDay(opened,nik,date){
+ if(!dialog.open||detail!==opened||!detailValid())return;
+ const person=people.find(item=>nikKey(item.nik)===nik),row=person?.hari.find(day=>day.tgl===date);
+ if(!row){dialog.close();return;}
+ const refreshed={...opened,person,row,editing:false,historyLoading:false,historyEntries:null,historyError:''};
+ detail=refreshed;renderDay();
+ if(refreshed.historyOpen)loadCodeHistory(refreshed);
+ $('abs-code-edit')?.focus();
+}
+async function saveCode(restore=false){
+ if(busy||!codesReady||!writable()||!detailValid()||!detail.row||!detail.editing)return;
+ const opened=detail,{row,person}=opened,nik=nikKey(person.nik),date=row.tgl;
+ const keyCode=rosterKey(nik,date),version=codeRows.get(keyCode)?.versi||0;
+ const rosterCode=row.kode_roster??row.kode;
+ const code=restore?null:$('abs-code-value').value.trim().toUpperCase();
+ if(!restore&&(!code||D.kindOf(code)==='unknown')){
+  showNotice($('abs-code-feedback'),'Pilih atau isi kode roster yang dikenal.','error');
+  $('abs-code-value').focus();return;
+ }
+ const seq=epoch,active=()=>current(seq)&&office()===opened.office&&month()===opened.month;
+ busy=true;layoutControls();
+ showNotice($('abs-code-feedback'));
+ try{
+  const saved=await S.changeCode(opened.office,date,nik,code,version,rosterCode);
+  if(!active())return;
+  if(nikKey(saved?.nik)!==nik||saved.tgl!==date||!Number.isInteger(saved.versi)||saved.versi<version)throw new Error('Perubahan kode belum terkonfirmasi.');
+  if(saved.versi>version){
+   codeRows.set(keyCode,saved);
+   reviews.delete(reviewKey(nik,date));
+  }
+  people=buildPeople();renderCalendar(true);
+  busy=false;refreshDay(opened,nik,date);
+  U.showToast(saved.versi===version?'Kode tanggal ini sudah sesuai.':restore?'Kode tanggal ini kembali mengikuti roster.':'Kode roster diperbarui.');
+ }catch(err){
+  if(!active())return;
+  busy=false;
+  if(err.code==='PT409'||err.code==='RPC_TIMEOUT'){
+   await loadCalendar(true);
+   if(active())refreshDay(opened,nik,date);
+  }
+  if(active()&&dialog.open&&detailValid()&&$('abs-code-feedback'))showNotice($('abs-code-feedback'),partialMessage(err),'error');
+ }finally{
+  if(active()){busy=false;layoutControls();}
+ }
 }
 async function reviewDay(){
  if(busy||!reviewReady||!writable()||!detailValid()||!detail.row||detail.row.ditinjau)return;
@@ -760,7 +913,6 @@ async function reviewDay(){
  }finally{
   if(active()){
    busy=false;layoutControls();
-   if(dialog.open&&detailValid()&&detail.row)$('abs-detail-review').disabled=false;
   }
  }
 }
@@ -782,7 +934,7 @@ root.addEventListener('click',event=>{
   if(person)openPerson(person);
  }else if(button.hasAttribute('data-abs-day')){
   const person=visible[Number(button.dataset.absPersonRow)],row=person?.hari.find(day=>day.tgl===button.dataset.absDay);
-  if(row)openDay(person,row,{view:filter});
+  if(row)openDay(person,row,{view:filter,choices:selectedHighlights});
  }else if(button.classList.contains('abs-toggle'))toggle(button,button.getAttribute('aria-expanded')==='false');
  else if(button.id==='abs-start')runUpload();
  else if(button.id==='abs-briefing')openBriefing();
@@ -850,11 +1002,19 @@ dialog.addEventListener('click',event=>{
    const date=detail.row?.tgl;
    delete detail.row;renderPerson(date);
   }else if(button.id==='abs-detail-review')reviewDay();
+  else if(button.id==='abs-code-edit')toggleCodeEditor();
+  else if(button.id==='abs-code-history-toggle')toggleCodeHistory();
+  else if(button.id==='abs-code-history-retry')loadCodeHistory(detail);
+  else if(button.id==='abs-code-restore')saveCode(true);
   else if(button.hasAttribute('data-abs-month-day')){
    const row=detail.person.hari.find(day=>day.tgl===button.dataset.absMonthDay);
    if(row)openDay(detail.person,row,{back:true,view:detail.view,choices:detail.choices});
   }
  }
+});
+dialog.addEventListener('submit',event=>{
+ if(event.target.id!=='abs-code-form')return;
+ event.preventDefault();saveCode();
 });
 dialog.addEventListener('close',()=>{detail=null;});
 $('abs-briefing-date').addEventListener('change',briefingInput);

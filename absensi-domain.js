@@ -3,9 +3,19 @@
 'use strict';
 const maxCells=50000, maxRows=1048576, maxBytes=40*1024*1024, maxExpanded=360*1024*1024, maxPeriodScans=250000;
 const cfg=Object.freeze({day:7*3600+60,night:13*3600,breakStart:13*3600,breakEnd:13*3600+30*60,breakLast:17*3600});
-const isBreakScan=t=>t!=null&&t>=cfg.breakStart&&t<=cfg.breakLast;
-const validFingerLimit=t=>Number.isInteger(t)&&isBreakScan(t);
-const fingerLimit=t=>validFingerLimit(t)?t:cfg.breakEnd;
+const dayBreak=Object.freeze({start:cfg.breakStart,end:cfg.breakEnd,last:cfg.breakLast});
+const nightBreak=Object.freeze({start:18*3600,end:18*3600+30*60,last:21*3600});
+const breakWindow=(kind='D')=>kind==='N'?nightBreak:dayBreak;
+function isBreakScan(t,kind){
+ const {start,last}=breakWindow(kind);
+ return t!=null&&t>=start&&t<=last;
+}
+const validFingerLimit=(t,kind='D')=>Number.isInteger(t)&&isBreakScan(t,kind);
+const fingerLimit=(t,kind='D')=>validFingerLimit(t,kind)?t:breakWindow(kind).end;
+const offCodes=Object.freeze([
+ 'OFF','OFFDAY','OFF DAY','OS','L','O','LIBUR','C','CR','CT','CE','COS','CS','T','S','SL','A','I','IS','IK',
+ 'CM','DL','CI','TRV','R','KL','TT','KS','NR','AL','LV','IZIN','SAKIT','-'
+]);
 const monthNames=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
 const normalize=s=>String(s??'').trim().toLowerCase().replace(/[^a-z0-9]/g,'');
 const pad=n=>String(n).padStart(2,'0');
@@ -90,7 +100,7 @@ function kindOf(code){
  if(!x)return '';
  if(/^D[0-9]{0,2}$/.test(x))return 'D';
  if(/^N[0-9]{0,2}$/.test(x))return 'N';
- if(['OFF','OFFDAY','OFF DAY','L','O','LIBUR','C','CR','CT','CE','COS','CS','T','S','SL','I','IK','NR','AL','LV','IZIN','SAKIT','-'].includes(x))return 'off';
+ if(offCodes.includes(x))return 'off';
  return 'unknown';
 }
 const arrivalLimit=(row,type,batasD=cfg.day,batasN=cfg.night)=>row.batas_masuk??(type==='D'?batasD:batasN);
@@ -104,9 +114,9 @@ function flags(row,batasD=cfg.day,batasN=cfg.night){
   if(row.masuk==null)n|=2;else if(row.masuk>limit)n|=1;
   if(row.pulang==null)n|=4;
  }
- if(type==='D'&&row.finger_covered!==false){
-  if(!isBreakScan(row.finger))n|=16;
-  else if(row.finger>fingerLimit(row.batas_finger))n|=8;
+ if(row.finger_covered??(type==='D')){
+  if(!isBreakScan(row.finger,type))n|=16;
+  else if(row.finger>fingerLimit(row.batas_finger,type))n|=8;
  }
  return n;
 }
@@ -121,10 +131,15 @@ function notes(r){
  if((f&6)===6)out.push('Live Attendance masuk dan pulang kosong.');
  else if(f&2)out.push('Live Attendance masuk kosong.');
  else if(f&4)out.push('Live Attendance pulang kosong.');
- if(f&8)out.push('Terlambat kembali istirahat '+duration(r.finger-fingerLimit(r.batas_finger))+'.');
- if(f&16)out.push('Tidak ada finger istirahat yang dihitung dalam rentang 13.00 sampai 17.00 WIT.');
- if((type==='D'||type==='N')&&r.live_covered===false)out.push('Tanggal ini belum tercakup di Live Attendance.');
- if(type==='D'&&r.finger_covered===false)out.push('Tanggal ini belum tercakup di Finger istirahat.');
+ if(f&8)out.push('Terlambat kembali istirahat '+duration(r.finger-fingerLimit(r.batas_finger,type))+'.');
+ if(f&16){
+  const {start,last}=breakWindow(type);
+  out.push('Tidak ada finger istirahat yang dihitung dalam rentang '+timeText(start).replace(':','.')+' sampai '+timeText(last).replace(':','.')+' WIT.');
+ }
+ if(type==='D'||type==='N'){
+  if(r.live_covered===false)out.push('Tanggal ini belum tercakup di Live Attendance.');
+  if(r.finger_covered===false)out.push('Tanggal ini belum tercakup di Finger istirahat.');
+ }
  return out.length?out:['Tidak ada temuan pada data yang diperiksa.'];
 }
 function reviewFingerprint(row){
@@ -132,12 +147,14 @@ function reviewFingerprint(row){
  const type=kindOf(row.kode),observed=row.diperiksa&&type!=='off'?(row.flags??flags(row)):0;
  const absent=type==='D'&&row.briefing==='absent';
  if(!observed&&!absent)return null;
- const evidence=JSON.stringify([
+ const material=[
   String(row.kode??'').trim().toUpperCase(),observed,
   observed&7?[row.masuk??null,row.pulang??null,observed&1?arrivalLimit(row,type):null]:null,
-  observed&8?[row.finger??null,fingerLimit(row.batas_finger)]:null,
+  observed&8?[row.finger??null,fingerLimit(row.batas_finger,type)]:null,
   absent?String(row.briefingNote??'').trim().normalize('NFC'):null
- ]);
+ ];
+ if(Number.isInteger(row.versi_kode)&&row.versi_kode>0)material.push(row.versi_kode);
+ const evidence=JSON.stringify(material);
  // FNV-1a on UTF-16LE bytes creates a stable change token without an asynchronous digest.
  let hash=14695981039346656037n;
  for(let i=0;i<evidence.length;i++){
@@ -147,11 +164,17 @@ function reviewFingerprint(row){
  }
  return 'v1:'+hash.toString(16).padStart(16,'0');
 }
+function checkFingerLimit(limit,kind){
+ if(validFingerLimit(limit,kind))return;
+ const {start,last}=breakWindow(kind),display=t=>timeText(t,true).replace(/:/g,'.');
+ throw new Error('Batas finger shift '+kind+' harus antara '+display(start)+' dan '+display(last)+' WIT.');
+}
 function validateSettings(s){
  const dates=monthDays(s.month);
  if(!dates.includes(s.from)||!dates.includes(s.to)||s.from>s.to||s.to>today())throw new Error('Tanggal pemeriksaan harus dalam bulan yang dipilih, tidak melewati hari ini.');
  if(!Number.isInteger(s.batasD)||s.batasD<0||s.batasD>=86400||!Number.isInteger(s.batasN)||s.batasN<0||s.batasN>=86400)throw new Error('Isi batas jam masuk shift D dan N.');
- if(s.batasFinger!=null&&!validFingerLimit(s.batasFinger))throw new Error('Batas finger harus antara 13.00.00 dan 17.00.00 WIT.');
+ if(s.batasFinger!=null)checkFingerLimit(s.batasFinger,'D');
+ if(s.batasFingerN!=null)checkFingerLimit(s.batasFingerN,'N');
  return s;
 }
 const alias={
@@ -351,7 +374,7 @@ function readScan(book,XLSX,settings,roster,type,receive,observeDate){
     if(d<settings.from||d>settings.to)continue;
     observeDate?.(d);
     const row=roster.data?.get(nik+'\u001f'+d),shift=kindOf(row?.kode);
-    if(!receive&&(!row||(shift!=='D'&&(isLive?shift!=='N':true))))continue;
+    if(!receive&&(!row||(shift!=='D'&&shift!=='N')))continue;
     matched++;days.add(d);
     const time=(c,label)=>{
      const v=value(c);if(v===null||String(v).trim()==='')return null;
@@ -360,7 +383,10 @@ function readScan(book,XLSX,settings,roster,type,receive,observeDate){
     };
     const add=(k,t)=>{
      if(t===null)return;
-     if(k==='finger'&&!isBreakScan(t))return;
+     if(k==='finger'){
+      const eligible=receive?isBreakScan(t,'D')||isBreakScan(t,'N'):isBreakScan(t,shift);
+      if(!eligible)return;
+     }
      valid++;
      if(receive)receive(k,nik,d,t);
      else row[k]=row[k]===null?t:k==='pulang'?Math.max(row[k],t):Math.min(row[k],t);
@@ -388,7 +414,12 @@ async function inspect(files,s,XLSX,progress=()=>{}){
  const live=readScan(await readFile(files.live,XLSX),XLSX,s,roster,'Live Attendance');
  progress('Memeriksa finger selesai istirahat…');
  const finger=readScan(await readFile(files.finger,XLSX),XLSX,s,roster,'Finger istirahat');
- const rows=[...roster.data.values()].sort((a,b)=>a.nik.localeCompare(b.nik,'id')||a.tgl.localeCompare(b.tgl));
+ const rows=[...roster.data.values()].sort(byNikDate).map(row=>{
+  const kind=kindOf(row.kode),working=kind==='D'||kind==='N';
+  const finger_covered=working&&row.tgl>=s.from&&row.tgl<=s.to;
+  const batas_finger=working?fingerLimit(kind==='N'?s.batasFingerN:s.batasFinger,kind):null;
+  return {...row,finger_covered,batas_finger};
+ });
  const work=rows.filter(r=>r.tgl>=s.from&&r.tgl<=s.to&&['D','N'].includes(kindOf(r.kode)));
  return {rows,people:roster.people.size,workDays:work.length,dayShift:work.filter(r=>kindOf(r.kode)==='D').length,live,finger};
 }
@@ -396,17 +427,22 @@ const periodSources={live:'Live Attendance',finger:'Finger istirahat'};
 const rowKey=(nik,date)=>nik+'\u001f'+date;
 const scanKey=scan=>rowKey(scan.nik,scan.tgl)+'\u001f'+(scan.arah||'')+'\u001f'+scan.waktu;
 const byNikDate=(a,b)=>a.nik.localeCompare(b.nik,'id')||a.tgl.localeCompare(b.tgl);
+const effectiveCode=(row,overrides)=>overrides.get(rowKey(row.nik,row.tgl))??row.kode;
 
-function evaluatePeriod(period){
- const days=monthDays(period.month),liveDays=new Set(period.coverage.live),fingerDays=new Set(period.coverage.finger);
+function evaluatePeriod(period,overrides=new Map()){
+ const days=monthDays(period.month),liveDays=new Set(period.coverage.live);
+ const fingerDays=new Set(period.coverage.finger),fingerNightDays=new Set(period.coverage.fingerN);
  const batasFinger=fingerLimit(period.settings.batasFinger);
+ const batasFingerN=fingerLimit(period.settings.batasFingerN,'N');
  const rows=period.roster.rows.map(roster=>{
-  const type=kindOf(roster.kode),live=liveDays.has(roster.tgl),finger=fingerDays.has(roster.tgl);
-  const live_covered=(type==='D'||type==='N')&&live,finger_covered=type==='D'&&finger;
-  const diperiksa=!!type&&(type==='N'?live:live||finger);
+  const {kode:kode_roster,tgl}=roster,kode=effectiveCode(roster,overrides);
+  const type=kindOf(kode),working=type==='D'||type==='N';
+  const live=liveDays.has(tgl),finger=fingerDays.has(tgl),fingerN=fingerNightDays.has(tgl);
+  const live_covered=working&&live,finger_covered=type==='N'?fingerN:type==='D'&&finger;
+  const diperiksa=!!type&&(working?live_covered||finger_covered:live||finger||fingerN);
   const batas_masuk=type==='D'?period.settings.batasD:type==='N'?period.settings.batasN:null;
-  const batas_finger=type==='D'?batasFinger:null;
-  return {...roster,masuk:null,pulang:null,finger:null,live_covered,finger_covered,diperiksa,batas_masuk,batas_finger,flags:0};
+  const batas_finger=type==='D'?batasFinger:type==='N'?batasFingerN:null;
+  return {...roster,kode_roster,kode,masuk:null,pulang:null,finger:null,live_covered,finger_covered,diperiksa,batas_masuk,batas_finger,flags:0};
  });
  const byKey=new Map(rows.map(row=>[rowKey(row.nik,row.tgl),row]));
  for(const scan of period.scans.live){
@@ -417,19 +453,19 @@ function evaluatePeriod(period){
  }
  for(const scan of period.scans.finger){
   const row=byKey.get(rowKey(scan.nik,scan.tgl));
-  if(row?.finger_covered&&isBreakScan(scan.waktu)&&(row.finger===null||scan.waktu<row.finger))row.finger=scan.waktu;
+  if(row?.finger_covered&&isBreakScan(scan.waktu,kindOf(row.kode))&&(row.finger===null||scan.waktu<row.finger))row.finger=scan.waktu;
  }
  for(const row of rows)row.flags=flags(row,period.settings.batasD,period.settings.batasN);
  return {rows,days};
 }
 
-function briefingEligible(period,date){
- return (period?.roster?.rows||[]).filter(row=>row.tgl===date&&kindOf(row.kode)==='D').map(({nik,nama,kode})=>({nik,nama,kode}));
+function briefingEligible(period,date,overrides=new Map()){
+ return (period?.roster?.rows||[]).filter(row=>row.tgl===date).map(row=>({nik:row.nik,nama:row.nama,kode:effectiveCode(row,overrides)})).filter(row=>kindOf(row.kode)==='D');
 }
 
 function restrictBriefing(briefing,roster){
  const dates=new Map(Object.keys(briefing).map(date=>[date,new Set()]));
- for(const row of roster.rows)if(kindOf(row.kode)==='D')dates.get(row.tgl)?.add(row.nik);
+ for(const row of roster.rows)dates.get(row.tgl)?.add(row.nik);
  const retained={};
  for(const [date,eligible] of dates){
   if(!eligible.size)continue;
@@ -464,7 +500,8 @@ async function inspectPeriod(files,settings,previous,XLSX,progress=()=>{}){
  const batasD=settings.batasD??previous?.settings?.batasD??cfg.day,batasN=settings.batasN??previous?.settings?.batasN??cfg.night;
  if([batasD,batasN].some(value=>!Number.isInteger(value)||value<0||value>=86400))throw new Error('Isi batas jam masuk shift D dan N.');
  const batasFinger=settings.batasFinger??previous?.settings?.batasFinger??cfg.breakEnd;
- if(!validFingerLimit(batasFinger))throw new Error('Batas finger harus antara 13.00.00 dan 17.00.00 WIT.');
+ const batasFingerN=settings.batasFingerN??previous?.settings?.batasFingerN??nightBreak.end;
+ checkFingerLimit(batasFinger,'D');checkFingerLimit(batasFingerN,'N');
  let roster=previous?.roster||{rows:[],people:[]};
  if(files?.roster){
   progress('Membaca roster bulanan…');
@@ -476,12 +513,13 @@ async function inspectPeriod(files,settings,previous,XLSX,progress=()=>{}){
  const fingerIds=new Map(roster.people.map(entry=>[entry.nik,entry.fingerId]));
  const matchRoster={people,...machineMaps(people,liveIds,fingerIds)};
  const priorBriefing=previous?.briefing||{},briefing=files?.roster?restrictBriefing(priorBriefing,roster):priorBriefing;
- const period={version:1,month,roster,settings:{batasD,batasN,batasFinger},coverage:{},scans:{},briefing};
- const stats={live:null,finger:null},scans={};
+ const period={version:1,month,roster,settings:{batasD,batasN,batasFinger,batasFingerN},coverage:{},scans:{},briefing};
+ const stats={live:null,finger:null},scans={},fingerNightDays=new Set(previous?.coverage.fingerN||[]);
  for(const source of Object.keys(periodSources)){
   const sourceDays=new Set(previous?.coverage[source]||[]);
   period.coverage[source]=sourceDays;
-  scans[source]=new Map((previous?.scans[source]||[]).filter(scan=>people.has(scan.nik)&&sourceDays.has(scan.tgl)).map(scan=>[scanKey(scan),scan]));
+  const covered=scan=>source==='finger'&&isBreakScan(scan.waktu,'N')?fingerNightDays.has(scan.tgl):sourceDays.has(scan.tgl);
+  scans[source]=new Map((previous?.scans[source]||[]).filter(scan=>people.has(scan.nik)&&covered(scan)).map(scan=>[scanKey(scan),scan]));
  }
  let scanCount=scans.live.size+scans.finger.size;
  for(const [source,label] of Object.entries(periodSources)){
@@ -503,12 +541,15 @@ async function inspectPeriod(files,settings,previous,XLSX,progress=()=>{}){
    const info=readScan(book,XLSX,{month,from:days[0],to:scanThrough},matchRoster,label,receive,date=>observedDays.add(date));
    if(!range&&!observedDays.size)throw new Error(label+': tidak ada tanggal untuk bulan ini di file. Isi cakupan awal dan akhir untuk mencatat tanggal tanpa scan.');
    stats[source]={...info,added,duplicates,observedDays:[...observedDays].sort()};
-   for(const date of observedDays)period.coverage[source].add(date);
-   if(range)for(const date of days)if(date>=range.from&&date<=range.to)period.coverage[source].add(date);
+   for(const date of days)if(observedDays.has(date)||(range&&date>=range.from&&date<=range.to)){
+    period.coverage[source].add(date);
+    if(source==='finger')fingerNightDays.add(date);
+   }
   }
   period.coverage[source]=[...period.coverage[source]].sort();
   period.scans[source]=[...scans[source].values()].sort((a,b)=>byNikDate(a,b)||a.waktu-b.waktu||(a.arah||'').localeCompare(b.arah||''));
  }
+ period.coverage.fingerN=[...fingerNightDays].sort();
  return {period,...evaluatePeriod(period),stats};
 }
 
@@ -520,5 +561,5 @@ function template(type,month,XLSX){
  XLSX.utils.book_append_sheet(wb,ws,type==='roster'?'Roster':type==='live'?'Live Attendance':'Finger Istirahat');
  return wb;
 }
-g.AbsensiDomain=Object.freeze({cfg,maxCells,monthDays,monthNames,today,toDate,toTime,timeText,dateText,duration,kindOf,flags,notes,reviewFingerprint,validFingerLimit,fingerLimit,validateSettings,parseRoster,readScan,inspect,inspectPeriod,evaluatePeriod,briefingEligible,template});
+g.AbsensiDomain=Object.freeze({cfg,offCodes,maxCells,monthDays,monthNames,today,toDate,toTime,timeText,dateText,duration,kindOf,flags,notes,reviewFingerprint,breakWindow,validFingerLimit,fingerLimit,validateSettings,parseRoster,readScan,inspect,inspectPeriod,evaluatePeriod,briefingEligible,template});
 })(typeof self!=='undefined'?self:globalThis);
